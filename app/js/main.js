@@ -1450,7 +1450,7 @@ function csvPoints() {
       const label = p.corrections[i] ?? pt.label;
       rows.push([s.name, p.name, i + 1, Math.round(pt.x * scale), Math.round(pt.y * scale), round(pt.x / p.result.working.width, 4), round(pt.y / p.result.working.height, 4),
         stage1Names[pt.stage1], LABEL_ID[pt.label], LABEL_ID[label], p.corrections[i] !== undefined ? 1 : 0, label !== 4 && !p.excluded && p.status === "done" ? 1 : 0,
-        pt.ragu ? 1 : 0, round(pt.score, 3)]);
+        pt.ragu && p.corrections[i] === undefined ? 1 : 0, round(pt.score, 3)]);
     });
   });
   download(`reefscan_${fileStem()}_per_titik.csv`, csv(rows));
