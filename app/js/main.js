@@ -1085,7 +1085,7 @@ function viewPhoto(arg) {
           : `<div class="card ex-card"><div class="kpi-l">Foto ini kurang layak?</div>
               <p class="help">Misalnya keruh, bukan dasar laut, atau banyak titik ragu. Foto bisa dikeluarkan dari rata-rata sesi, dan dimasukkan lagi kapan saja.</p>
               <button class="btn btn-secondary btn-sm" data-action="exclude" data-id="${photo.id}">${icon("x", "#0A6A8C", 16)}Kecualikan dari ringkasan</button></div>`}
-        ${photo.sample ? `<div class="help">Foto contoh: Coralscapes validation #${photo.sample.validation_index} (${esc(photo.sample.original_name)}), Apache-2.0.</div>` : ""}
+        ${photo.sample ? `<div class="help">Foto contoh: Coralscapes data validasi #${photo.sample.validation_index} (${esc(photo.sample.original_name)}), Apache-2.0.</div>` : ""}
       </aside>
     </div>
   </main>`;
@@ -1216,13 +1216,13 @@ function viewAbout() {
         <div class="nx">${icon("alert", "#7A4B00", 18, 2.6)}<span>Bleaching rata-rata terbaca <b>${Math.round(-e.cascade_bias_p_bleached)} poin lebih rendah</b> dari kenyataan.</span></div>
       </div>
       <details class="more"><summary>Detail teknis (untuk penguji) ${icon("chevD", "#0A6A8C", 16)}</summary>
-      <div class="perf"><span>Kesalahan tutupan karang hidup per foto, 60 titik</span><b>±${dec(a60.cascade_mae_t_live)} poin (95% CI ${ci(a60.cascade_mae_t_live_ci)})</b></div>
-      <div class="perf"><span>Kesalahan tutupan karang hidup per foto, 30 titik</span><b>±${dec(a30.cascade_mae_t_live)} poin (95% CI ${ci(a30.cascade_mae_t_live_ci)})</b></div>
+      <div class="perf"><span>Kesalahan tutupan karang hidup per foto, 60 titik</span><b>±${dec(a60.cascade_mae_t_live)} poin (interval 95% ${ci(a60.cascade_mae_t_live_ci)})</b></div>
+      <div class="perf"><span>Kesalahan tutupan karang hidup per foto, 30 titik</span><b>±${dec(a30.cascade_mae_t_live)} poin (interval 95% ${ci(a30.cascade_mae_t_live_ci)})</b></div>
       <div class="perf"><span>Kategori KepMenLH sama dengan label ahli, 60 titik</span><b>${pct(a60.cascade_category_agreement * 100, 1)}</b></div>
       <div class="perf"><span>Kategori yang salah, meleset hanya satu tingkat</span><b>${e.category_wrong_one_band} dari ${e.category_wrong_photos} foto</b></div>
       <div class="perf"><span>Kesalahan bleaching per foto, 60 titik</span><b>±${dec(a60.cascade_mae_p_bleached)} poin, rata-rata ${dec(-e.cascade_bias_p_bleached)} poin terlalu rendah</b></div>
-      <div class="perf"><span>Dibanding model langsung 5 kelas, 60 titik</span><b>tutupan ${dec(-a60.difference_t_live)} poin lebih akurat (CI ${dec(-a60.difference_t_live_ci[1])}–${dec(-a60.difference_t_live_ci[0])})</b></div>
-      <div class="help" style="margin-top:10px">Dari notebook 10 (E4) dan 13, interval 95% dari bootstrap per foto. Di 30 titik, cascade ${dec(-a30.difference_t_live)} poin lebih akurat, tetapi intervalnya (${dec(-a30.difference_t_live_ci[1])} sampai ${dec(-a30.difference_t_live_ci[0])}) masih mencakup 0, jadi belum pasti; kategorinya tetap lebih sering benar. Hasil Tahap 1 (mIoU) dan Tahap 2 (Macro-F1) di data uji menyusul.</div></details></div>
+      <div class="perf"><span>Dibanding model langsung 5 kelas, 60 titik</span><b>tutupan ${dec(-a60.difference_t_live)} poin lebih akurat (interval 95% ${dec(-a60.difference_t_live_ci[1])}–${dec(-a60.difference_t_live_ci[0])})</b></div>
+      <div class="help" style="margin-top:10px">Dari notebook 10 (E4) dan 13, interval 95% dari bootstrap per foto. Di 30 titik, model dua tahap ${dec(-a30.difference_t_live)} poin lebih akurat, tetapi intervalnya (${dec(-a30.difference_t_live_ci[1])} sampai ${dec(-a30.difference_t_live_ci[0])}) masih mencakup 0, jadi belum pasti; kategorinya tetap lebih sering benar. Hasil Tahap 1 (mIoU) dan Tahap 2 (Macro-F1) di data uji menyusul.</div></details></div>
     <div class="card" style="margin-top:20px"><h2 class="h3">Foto seperti apa yang aman?</h2>
       <p class="help" style="font-size:15px;margin-top:4px">Foto kiriman WhatsApp dan foto setengah resolusi masih aman. Foto yang sangat biru, gelap, atau buram membuat hasil jauh meleset; yang paling parah foto sangat biru.</p>
       <div class="help" style="margin:10px 0 10px">Kesalahan tutupan karang hidup di 166 foto validasi yang diberi efek buatan (garis hitam = foto jernih, ${dec(rob.clean)} poin). Oranye = lebih buruk secara nyata. Ini simulasi, bukan foto perairan Indonesia.</div>${robRows}</div>
