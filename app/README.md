@@ -9,10 +9,13 @@ The app runs the frozen E4 cascade in the browser with `onnxruntime-web`. Photos
 | Path | What it is |
 |---|---|
 | `index.html`, `css/app.css` | The page and the styles (tokens of the Figma visual guide: ocean gradients, Okabe-Ito class colours with shapes) |
-| `js/main.js` | State, hash routing and the screens: Beranda, Sesi baru, Proses, Ringkasan, Detail foto, Tentang |
+| `js/main.js` | State, hash routing and the screens: Beranda, Sesi baru, Proses, Ringkasan, Detail foto, Peta, Tentang |
 | `js/worker.js` | Web worker: downloads the models once (Cache API), decodes each photo (EXIF orientation, no colour conversion) and runs the engine |
-| `js/charts.js`, `js/icons.js` | KepMenLH scale, per-photo spread, bleaching waffle, composition bar, CAM colours; icons and class markers |
+| `js/charts.js`, `js/icons.js` | KepMenLH scale, bleaching waffle, composition bar, CAM colours; icons and class markers |
 | `data/analysis.json` | Numbers the app shows or uses, from notebooks 10 and 13: titik ragu threshold 0.65, E4 test results with intervals, robustness |
+| `js/map.js` | The Indonesia map (SVG drawn in the page) with HTML pins: views, zoom, click to lat/lon, legend |
+| `data/map-indonesia.json` | Coastlines of Indonesia and its neighbours from Natural Earth 1:50m (public domain), built by `tools/make_map.py` |
+| `data/map-demo.json` | 10 made-up sites for the Peta screen and the small map on Beranda (see Location) |
 | `data/hero.json`, `img/hero_val_101.jpg` | The Beranda photo with the real 60-point result of sample 101 |
 | `img/how_area_101.jpg` | The same photo with the real stage 1 map (coral, substrate, not counted), for the "Cara kerja" strip |
 | `media/dive_reef_720.mp4` | Looping hero video, 1280×720, 8 s, 2.3 MB: "Scuba Diver Exploring Vibrant Coral Reef Underwater" by Jun Ho Lee on Pexels (Pexels License: free to use, no attribution required; credited anyway) |
@@ -59,14 +62,19 @@ Checked in the browser on 2026-11-21 with the 10 sample photos, 60 points: the s
 
 ## W3 additions
 
-- **Laporan PDF** (`#/laporan`): one A4 page (board 10) with the session, the three main numbers, the plain summary, composition, spread, up to 12 photos, method, limits and the model version. "Simpan sebagai PDF" uses the browser's print dialog, so no PDF library is needed; the page title gives the file name.
+- **Laporan PDF** (`#/laporan`): one A4 page (board 10) with the session, the three main numbers, the plain summary, composition, photos per category, up to 12 photos, method, limits and the model version. "Simpan sebagai PDF" uses the browser's print dialog, so no PDF library is needed; the page title gives the file name.
 - **CSV** columns follow board 10 in Indonesian (`nama_sesi`, `tanggal`, `lat`, `lon`, `file_foto`, `status`, `alasan`, `titik_*`, `tutupan_hidup_pct`, `bleaching_pct` (empty under 5 live points), `kategori`, `titik_ragu`, `dikoreksi_manual`, `versi_model`, ...) with a last `RATA-RATA SESI` row; the point file has `tahap1`, `label_model`, `label`, `dikoreksi_manual`, `dihitung`, `ragu`, `keyakinan`.
 - **Demo photos** (`samples-demo/`, 3.5 MB instead of 23 MB): validation 101, 141, 159, 154, 135, 102, 103, 4, 100, 0 as JPEG. 135, 141, 154 and 159 contain bleached coral in the expert labels (notebook 10) and come from the Hugging Face dataset viewer; the row order was checked against the parquet (photo 101: mean difference 1.9 against the original PNG, 52.5 against photo 102). The PNG originals in `samples/` stay for the parity test.
+- **Kondisi tiap foto** (Ringkasan): the photos in four columns by their own KepMenLH category, with thumbnails and their live cover; the column of the session mean is marked. It replaced a strip chart of dots that users found hard to read. The PDF shows the counts per category.
 - **Compare with a previous session**: upload that session's "CSV per foto" on Ringkasan; the change in live cover is called real only when it is larger than the per-photo error of the model (±5.6 points at 60 points).
 
 ## Location
 
-Optional and only recorded (Ringkasan, CSV), never used by the model: the mean GPS of the photos from EXIF (`js/exif.js`, also fills the dive date), or typed coordinates, with a link to OpenStreetMap. No map is embedded, so the page makes no third-party requests.
+Optional and only recorded (Ringkasan, CSV, Peta), never used by the model: the mean GPS of the photos from EXIF (`js/exif.js`, also fills the dive date), typed coordinates, or a point picked on the map (first click zooms in, second click places the pin), with a link to OpenStreetMap.
+
+The map is drawn in the page from `data/map-indonesia.json`, so there are no map tiles and no third-party requests, and it works offline. It covers 94° to 142° E and 11.5° S to 7° N with a plain equirectangular projection (fine near the equator); coastlines are simplified. To rebuild it: download `ne_50m_admin_0_countries.geojson` (Natural Earth, public domain) and run `python -I -X utf8 tools/make_map.py <that file> app/data/map-indonesia.json`.
+
+**Peta** (`#/peta`): one pin per site with the live cover of its last session, coloured by KepMenLH category; a click shows the site, its history and the change since the previous visit (called uncertain when smaller than the model's per-photo error). The current session appears with a blue ring when it has a location. **The 10 dashed pins are demonstration data**: sites, dates and numbers in `data/map-demo.json` are made up (named by province only) because the model has no survey data from Indonesian reefs yet; the page says so above the map and the pins can be hidden. Replace that file with real sessions, or drop it, before any real use. A demo site also shows 3 illustration photos: the demo JPEGs of `samples-demo/` (Red Sea) whose real model result is closest to the site's number (`photo_results` in that file, measured in the browser on 2026-12-03), labelled as not taken there. "Analisis lengkap" runs the model on them as a session of their own (no location, since the site is made up; the user confirms first when another session is open) and opens Detail foto of the clicked photo or the Ringkasan. The current session shows its own photos instead, linked to Detail foto. Beranda shows the same demo pins on a small map (labelled as made up) that links to Peta.
 
 ## Decisions taken in W2 (tell the team)
 

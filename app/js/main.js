@@ -2,9 +2,10 @@
 // The models run in js/worker.js; every number shown comes from that run or from data/analysis.json (notebook 13).
 import { icon, marker, CLASS, LABEL_KEYS } from "./icons.js";
 import { markA, markB, markC, wordmark } from "./logo.js";
-import { catOf, pct, num, dec, esc, badge, catScale, nearEdge, waffle, composition, spreadChart, camImage } from "./charts.js";
+import { catOf, pct, num, dec, esc, badge, catScale, nearEdge, waffle, composition, camImage } from "./charts.js";
 import { healthNumbers, kepmenlhCategory } from "./engine.js";
 import { readExif, formatCoord, osmLink } from "./exif.js";
+import { mapFigure, mapLegend, fullView, zoomView, inBounds, fromClick } from "./map.js";
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const app = $("#app");
@@ -16,6 +17,8 @@ let analysis = null;
 let modelsInfo = null;
 let samples = null;
 let hero = null;
+let mapGeo = null;
+let mapDemo = null;
 let worker = null;
 let nextId = 1;
 
@@ -24,7 +27,7 @@ const state = {
   session: newSession(),
   run: null,
   compare: null,
-  ui: { filter: "all", howread: true, point: null, showPoints: true, showArea: false, showOther: false, paused: false, notice: null },
+  ui: { filter: "all", howread: true, point: null, showPoints: true, showArea: false, showOther: false, paused: false, notice: null, mapSite: null, mapDemo: true, pickView: null },
 };
 
 function localDate() {
@@ -114,6 +117,7 @@ function pump() {
       run.finished = true;
       const done = state.session.photos.filter((p) => p.status === "done").length;
       announce(`Analisis selesai: ${done} foto dianalisis.`);
+      if (run.next && done) { go(run.next); return; }
     }
     refresh();
     return;
@@ -254,6 +258,41 @@ async function addSamples() {
   }
 }
 
+// Peta: a demo site's illustration photos opened as a session of their own, so every point can be checked.
+// The session gets no location: the photos are from the Red Sea, the site is made up.
+async function analyseSitePhotos(site, file = null) {
+  resetSession();
+  state.session.name = `Foto ilustrasi ${site.name}`;
+  state.session.sample = true;
+  try {
+    const files = await Promise.all(site.photos.map(async (name) => {
+      const response = await fetch("samples-demo/" + name);
+      if (!response.ok) throw new Error(name);
+      return new File([await response.blob()], name, { type: "image/jpeg" });
+    }));
+    addFiles(files, { sample: true });
+  } catch {
+    resetSession();
+    state.ui.notice = { kind: "err", title: "Foto contoh belum tersedia", body: "File foto contoh tidak ditemukan di server ini (lihat app/README.md, langkah 3)." };
+    go("#/sesi");
+    return;
+  }
+  // a photo is "ready" once its size is read
+  for (let i = 0; i < 200 && state.session.photos.some((p) => p.status === "checking"); i++) await new Promise((resolve) => setTimeout(resolve, 50));
+  startRun();
+  const target = file ? state.session.photos.find((p) => p.name === file) : null;
+  if (state.run) state.run.next = target ? `#/foto/${target.id}` : "#/ringkasan";
+}
+
+function openSitePhotos(site, file = null) {
+  const dialog = $("#dialog");
+  if (dialog.open) dialog.close();
+  const n = state.session.photos.length;
+  if (!n) { analyseSitePhotos(site, file); return; }
+  confirmDialog("Buka foto ilustrasi sebagai sesi baru?", `Foto ilustrasi dianalisis sebagai sesi tersendiri, jadi sesi yang sedang dibuka (${n} foto) akan ditutup. Unduh CSV dulu kalau ingin menyimpannya.`,
+    "Analisis foto ilustrasi", () => analyseSitePhotos(site, file));
+}
+
 // Session position: the mean of the photos' GPS, or typed by the user, or none. Only recorded, never used by the model.
 function sessionLocation() {
   const s = state.session;
@@ -264,19 +303,20 @@ function sessionLocation() {
     const lon = gpsPhotos.reduce((a, p) => a + p.exif.gps.lon, 0) / gpsPhotos.length;
     return { mode, lat, lon, source: `rata-rata GPS ${gpsPhotos.length} foto`, gpsPhotos: gpsPhotos.length };
   }
-  if (mode === "manual") {
+  if (mode === "manual" || mode === "map") {
     const lat = Number(String(s.location.lat).replace(",", "."));
     const lon = Number(String(s.location.lon).replace(",", "."));
     const filled = String(s.location.lat).trim() !== "" && String(s.location.lon).trim() !== "";
-    if (filled && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { mode, lat, lon, source: "diisi manual", gpsPhotos: gpsPhotos.length };
+    if (filled && Number.isFinite(lat) && Number.isFinite(lon) && Math.abs(lat) <= 90 && Math.abs(lon) <= 180) return { mode, lat, lon, source: mode === "map" ? "dipilih di peta, perkiraan" : "diisi manual", gpsPhotos: gpsPhotos.length };
     return { mode, invalid: filled, gpsPhotos: gpsPhotos.length };
   }
   return { mode: "skip", gpsPhotos: gpsPhotos.length };
 }
 
 function locationStatus(loc) {
-  if (Number.isFinite(loc.lat)) return `${icon("check", "#00664A", 14, 2.6)} ${formatCoord(loc.lat, loc.lon)} (${loc.source}) · <a href="${osmLink(loc.lat, loc.lon)}" target="_blank" rel="noopener">Lihat di peta</a>`;
-  if (loc.mode === "manual") return loc.invalid ? `${icon("alert", "#7A4B00", 14)} Angkanya belum valid. Lintang −90 sampai 90, bujur −180 sampai 180.` : "Salin koordinat dari Google Maps atau OpenStreetMap (klik kanan di peta), misalnya −8,45 dan 115,60.";
+  if (Number.isFinite(loc.lat)) return `${icon("check", "#00664A", 14, 2.6)} ${formatCoord(loc.lat, loc.lon)} (${loc.source}) · <a href="${osmLink(loc.lat, loc.lon)}" target="_blank" rel="noopener">Lihat di OpenStreetMap</a>`;
+  if (loc.mode === "map" && !loc.invalid) return "Klik daerah lokasi selam di peta untuk memperbesar, lalu klik lagi untuk menaruh pin. Bisa juga ketik koordinatnya.";
+  if (loc.mode === "manual" || loc.mode === "map") return loc.invalid ? `${icon("alert", "#7A4B00", 14)} Angkanya belum valid. Lintang −90 sampai 90, bujur −180 sampai 180.` : "Salin koordinat dari Google Maps atau OpenStreetMap (klik kanan di peta), misalnya −8,45 dan 115,60.";
   return loc.gpsPhotos ? "" : "Tidak ada foto dengan GPS (kamera bawah air jarang menyimpannya). Lokasi boleh dilewati.";
 }
 
@@ -295,6 +335,8 @@ function resetSession() {
   state.run = null;
   state.compare = null;
   state.ui.notice = null;
+  state.ui.pickView = null;
+  if (state.ui.mapSite === "now") state.ui.mapSite = null;
 }
 
 // ---------------------------------------------------------------- routing
@@ -321,7 +363,7 @@ function scheduleRefresh() {
 function refresh() {
   const r = route();
   const key = r.name + "/" + (r.arg || "");
-  const view = { home: viewHome, sesi: viewSession, proses: viewProcess, ringkasan: viewSummary, foto: viewPhoto, tentang: viewAbout, logo: viewLogo, laporan: viewReport }[r.name] || viewHome;
+  const view = { home: viewHome, sesi: viewSession, proses: viewProcess, ringkasan: viewSummary, foto: viewPhoto, peta: viewMap, tentang: viewAbout, logo: viewLogo, laporan: viewReport }[r.name] || viewHome;
   const scroll = window.scrollY;
   // keep the focus (and the caret of a text field) when the same screen is drawn again
   const active = document.activeElement;
@@ -354,7 +396,7 @@ function topbar(step) {
   }).join("");
   return `<header class="topbar"><a class="brand" href="#/">${markC({ size: 34 })}${wordmark()}</a>
     <nav class="stepper" aria-label="Langkah">${step >= 0 ? items : ""}</nav>
-    <div class="tb-right"><a class="tlink" href="#/tentang">${icon("book", "#0A6A8C", 18)}<span class="tl-text">Tentang &amp; batasan</span></a></div></header>
+    <div class="tb-right"><a class="tlink" href="#/peta">${icon("map", "#0A6A8C", 18)}<span class="tl-text">Peta</span></a><a class="tlink" href="#/tentang">${icon("book", "#0A6A8C", 18)}<span class="tl-text">Tentang &amp; batasan</span></a></div></header>
     <div class="brandline"></div>`;
 }
 
@@ -395,7 +437,7 @@ function viewHome() {
   const states = [
     ["healthy", "Karang sehat", "Berwarna cokelat, hijau, atau ungu. Di dalam jaringannya hidup alga kecil yang memberi makan dan warna."],
     ["bleached", "Bleaching (memutih)", "Saat laut terlalu panas, alga itu keluar dan karang jadi putih. Karangnya masih hidup dan bisa pulih kalau suhu kembali normal."],
-    ["dead", "Karang mati", "Kalau stres terlalu lama, karang mati. Kerangkanya tertinggal dan lama-lama ditumbuhi alga atau lumut."],
+    ["dead", "Karang mati", "Kalau stres terlalu lama, karang mati. Kerangkanya tertinggal dan lama-lama tertutup alga."],
   ].map(([k, t, p]) => `<div class="state" style="--accent:${CLASS[k].colour}">
       <div class="state-h">${marker(k, { size: 22, light: true })}<span>${t}</span></div><p>${p}</p></div>`).join("");
   return `
@@ -404,7 +446,7 @@ function viewHome() {
     <div class="vh-shade" aria-hidden="true"></div>
     <div class="hero-inner vh-inner">
       <nav class="hnav"><a class="brand brand-dark" href="#/">${markC({ size: 38 })}${wordmark(true)}</a>
-        <div class="hlinks"><a href="#terumbu">Terumbu karang</a><a href="#cara-kerja">Cara kerja</a><a href="#/tentang">Tentang</a><a class="btn btn-aqua btn-sm" href="#/sesi">Mulai sesi</a></div></nav>
+        <div class="hlinks"><a href="#terumbu">Terumbu karang</a><a href="#cara-kerja">Cara kerja</a><a href="#/peta">Peta</a><a href="#/tentang">Tentang</a><a class="btn btn-aqua btn-sm" href="#/sesi">Mulai sesi</a></div></nav>
       <div class="vh-text">
         <div class="eyebrow">Untuk petugas survei, NGO, peneliti, dan penyelam</div>
         <h1 class="h1">Selami fotomu, kenali kondisi terumbunya</h1>
@@ -427,6 +469,7 @@ function viewHome() {
     <p class="sec-p">Terumbu karang dibangun oleh hewan kecil bernama polip karang. Terumbu jadi rumah bagi banyak ikan dan menahan ombak sebelum sampai ke pantai. Di foto, kondisi karang terlihat dari warnanya:</p>
     <div class="states">${states}</div>
     <div class="sub-note">${marker("substrate", { size: 20, light: true })}<span><b>Substrat</b> adalah pasir, pecahan karang, dan batu. Bukan karang, tetapi tetap dihitung sebagai bagian dari dasar laut.</span></div>
+    <div class="fact">${icon("info", "#0A5470", 20)}<div><b>Bukan tumbuhan.</b> Karang sering dikira tumbuhan karena diam di tempat, bentuknya bercabang, dan butuh cahaya matahari. Cahaya itu sebenarnya untuk alga kecil yang hidup di dalam tubuhnya. Satu koloni karang bisa berisi ribuan polip, kerabat ubur-ubur dan anemon laut. Kerangka kapur mereka yang menumpuk dari generasi ke generasi itulah yang menjadi terumbu.</div></div>
   </section>
 
   <section class="sec sec-tint" id="cara-kerja">
@@ -440,7 +483,7 @@ function viewHome() {
         <figcaption><span class="how-n">2</span><div><b>Cari bagian karang</b><span><i class="sw" style="background:#38D3F0"></i>karang <i class="sw" style="background:#CDBB8A"></i>substrat <i class="sw" style="background:#0B3550"></i>tidak dihitung</span></div></figcaption></figure>
       <figure class="how"><div class="how-img"><img src="${hero.image}" alt="Titik pemeriksaan di atas foto" loading="lazy">${marks}</div>
         <figcaption><span class="how-n">3</span><div><b>Periksa titik</b><span>Setiap titik di atas karang dicek: sehat, bleaching, atau mati.</span></div></figcaption></figure>
-      <figure class="how how-result"><div class="how-img how-num"><div class="hn-big">${pct(hero.t_live)}</div>${badge(hero.category)}${iconArray(hero.t_live)}<div class="help">±${Math.round(hero.t_live / 10)} dari 10 titik dasar adalah karang hidup</div></div>
+      <figure class="how how-result"><div class="how-img how-num"><div class="hn-big">${pct(hero.t_live)}</div>${badge(hero.category)}${iconArray(hero.t_live)}<div class="help">Sekitar ${Math.round(hero.t_live / 10)} dari 10 titik dasar adalah karang hidup</div></div>
         <figcaption><span class="how-n">4</span><div><b>Baca hasilnya</b><span>Rata-rata semua foto jadi kondisi lokasi.</span></div></figcaption></figure>
     </div>
   </section>
@@ -455,6 +498,34 @@ function viewHome() {
     <p class="help" style="margin-top:12px">Persentase = berapa bagian dasar laut yang tertutup karang hidup (karang sehat + bleaching).</p>
   </section>
 
+  <section class="sec sec-tint">
+    <div class="sec-kicker">Setelah analisis</div>
+    <h2 class="sec-h">Bukan cuma satu angka</h2>
+    <p class="sec-p">Hasilnya bisa diperiksa, disimpan, dan dibandingkan. Semuanya tetap berjalan di perangkat Anda.</p>
+    <div class="feats">${[
+      ["chart", "Ringkasan sesi", "Tutupan karang hidup, bleaching, dan kondisi tiap foto, dijelaskan dalam kalimat sehari-hari."],
+      ["eye", "Cek titik per titik", "Lihat titik mana yang dicek model dan mana yang ragu. Label yang salah bisa diperbaiki, angkanya ikut berubah."],
+      ["file", "Laporan PDF dan CSV", "Satu halaman laporan untuk dibagikan, plus CSV per foto dan per titik untuk diolah lagi, misalnya di CPCe atau CoralNet."],
+      ["layers", "Bandingkan dengan sesi lama", "Unggah CSV per foto dari penyelaman sebelumnya di lokasi yang sama. Aplikasi memberi tahu apakah perubahannya lebih besar dari kesalahan model."],
+    ].map(([ic, t, d]) => `<div class="feat"><span class="feat-i">${icon(ic, "#0A6A8C", 22)}</span><b>${t}</b><p>${d}</p></div>`).join("")}</div>
+  </section>
+
+  <section class="sec">
+    <div class="hmap-row">
+      <div>
+        <div class="sec-kicker">Peta</div>
+        <h2 class="sec-h">Lihat hasilnya di peta</h2>
+        <p class="sec-p">Beri lokasi pada sesi (dari GPS foto, ketik koordinat, atau pilih di peta), lalu hasilnya muncul sebagai pin di peta Indonesia. Angka di pin adalah tutupan karang hidup, warnanya kategori KepMenLH.</p>
+        <p class="help" style="margin-top:10px">Aplikasi belum menyimpan sesi lama, jadi peta juga berisi ${mapDemo.sites.length} lokasi contoh fiktif (pin bergaris putus-putus). Lokasi contoh menunjukkan bagaimana riwayat kunjungan dan foto tiap lokasi akan tampil.</p>
+        <a class="btn btn-primary" style="margin-top:18px" href="#/peta">${icon("map", "#fff", 18)}Buka Peta</a>
+      </div>
+      <a class="hmap" href="#/peta" aria-label="Buka peta">${mapFigure(mapGeo, { labels: false, extraClass: "mapbox-home", pins: mapDemo.sites.map((site) => {
+        const last = [...site.visits].sort((a, b) => a.date.localeCompare(b.date)).pop();
+        return { id: site.id, lat: site.lat, lon: site.lon, value: last.t_live, category: kepmenlhCategory(last.t_live), demo: true, label: `${site.name}: ${pct(last.t_live)} karang hidup (contoh fiktif)` };
+      }) })}${mapLegend({ demo: true })}</a>
+    </div>
+  </section>
+
   <section class="sec" style="padding-top:0">
     <div class="limits"><div class="lim-h">${icon("info", "#0A5470", 22)}<span>Sebelum memakai hasilnya</span></div>
       <ul class="lim-l">
@@ -466,7 +537,7 @@ function viewHome() {
   </section>
   </div>
   <footer class="footer"><svg class="wave-top" viewBox="0 0 1440 56" preserveAspectRatio="none" aria-hidden="true"><path d="M0 0 H1440 V22 C 1180 54, 900 0, 640 26 S 220 44, 0 18 Z" fill="#EEF7FB"/></svg><div class="footer-inner"><span class="brand brand-dark">${markC({ size: 34 })}${wordmark(true)}</span>
-    <span>Data: Coralscapes (EPFL, Apache-2.0) · NOAA PIFSC ESD (Public Domain) · Video: Jun Ho Lee, Pexels. Proyek akhir COMP6826001 Deep Learning, BINUS University. <a href="#/logo" style="color:#9CCFE0">Konsep logo</a></span></div></footer>`;
+    <span>Data: Coralscapes (EPFL, Apache-2.0) · NOAA PIFSC ESD (Public Domain) · Video: Jun Ho Lee, Pexels · Peta: Natural Earth (domain publik). Proyek akhir COMP6826001 Deep Learning, BINUS University. <a href="#/logo" style="color:#9CCFE0">Konsep logo</a></span></div></footer>`;
 }
 
 function viewLogo() {
@@ -554,11 +625,18 @@ function viewSession() {
 function locationField() {
   const loc = sessionLocation();
   const option = (mode, label, disabled = false) => `<button data-action="loc-mode" data-value="${mode}" aria-pressed="${loc.mode === mode}" ${disabled ? "disabled" : ""}>${label}</button>`;
-  const manual = loc.mode === "manual"
-    ? `<div class="loc-grid"><input id="loc-lat" class="input" inputmode="decimal" placeholder="Lintang" aria-label="Lintang" value="${esc(state.session.location.lat)}" data-loc="lat">
+  const view = loc.mode === "map" ? pickView(loc) : null;
+  const zoomed = view && view.span < fullView(mapGeo).span;
+  const picker = loc.mode === "map"
+    ? `${mapFigure(mapGeo, { view, labels: false, pickId: "map-pick", extraClass: "mapbox-pick",
+        pins: Number.isFinite(loc.lat) ? [{ id: "pick", lat: loc.lat, lon: loc.lon, current: true, label: "Lokasi yang dipilih" }] : [] })}
+      <div class="pick-bar"><span class="help">${zoomed ? "Klik titik selam untuk menaruh pin." : "Klik daerahnya untuk memperbesar."}</span>
+        ${zoomed ? `<button class="btn btn-text btn-sm" data-action="pick-zoom-out">${icon("zoomOut", "#0A6A8C", 16)}Perkecil</button>` : ""}</div>` : "";
+  const manual = loc.mode === "manual" || loc.mode === "map"
+    ? `${picker}<div class="loc-grid"><input id="loc-lat" class="input" inputmode="decimal" placeholder="Lintang" aria-label="Lintang" value="${esc(state.session.location.lat)}" data-loc="lat">
         <input id="loc-lon" class="input" inputmode="decimal" placeholder="Bujur" aria-label="Bujur" value="${esc(state.session.location.lon)}" data-loc="lon"></div>` : "";
   return `<div class="field"><span class="flabel">Lokasi (opsional)</span>
-    <div class="seg" role="group" aria-label="Sumber lokasi">${option("gps", "Dari foto (GPS)", !loc.gpsPhotos)}${option("manual", "Isi manual")}${option("skip", "Lewati")}</div>
+    <div class="seg" role="group" aria-label="Sumber lokasi">${option("gps", "Dari foto (GPS)", !loc.gpsPhotos)}${option("manual", "Isi manual")}${option("map", "Pilih di peta")}${option("skip", "Lewati")}</div>
     ${manual}<div class="help" id="loc-status">${locationStatus(loc)}</div>
     <div class="help">Hanya dicatat di ringkasan dan CSV. Tidak mengubah hasil model.</div></div>`;
 }
@@ -689,7 +767,7 @@ function viewSummary() {
         <button class="btn btn-secondary" data-action="csv-photos">${icon("download", "#0A6A8C", 18)}CSV per foto</button>
         <a class="btn btn-primary" href="#/laporan">${icon("file", "#fff", 18)}Laporan PDF</a></div></div>
     ${alertBox("info", "Ini estimasi kasar dari foto penyelam.", `Kategori KepMenLH dirancang untuk survei transek dengan foto tegak lurus. Pakai sebagai penyaring awal, bukan pengganti survei resmi. <a href="#/tentang">Pelajari batasannya</a>`).replace('class="alert', 'class="alert alert-wide')}
-    ${s.sample ? `<div style="margin-top:12px">${alertBox("info", "Foto contoh.", "10 foto validasi Coralscapes (Laut Merah), 4 di antaranya ada karang yang memutih. Titiknya diletakkan sama seperti di notebook tim; fotonya versi JPEG, jadi angkanya bisa beda tipis dari notebook.")}</div>` : ""}
+    ${s.sample ? `<div style="margin-top:12px">${alertBox("info", "Foto contoh.", `${s.photos.length === samples.photos.length ? "10 foto validasi Coralscapes (Laut Merah), 4 di antaranya ada karang yang memutih." : `${s.photos.length} foto validasi Coralscapes (Laut Merah), dibuka dari peta sebagai foto ilustrasi. Lokasinya tidak diisi karena lokasi contoh di peta fiktif.`} Titiknya diletakkan sama seperti di notebook tim; fotonya versi JPEG, jadi angkanya bisa beda tipis dari notebook.`)}</div>` : ""}
     <div class="kpis">
       <div class="card kpi-main kpi-dark"><div class="kpi-l">Tutupan karang hidup</div>
         <div class="kpi-row"><div class="kpi-b">${pct(t)}</div><div>${badge(sum.category)}<div class="kpi-cs">kondisi menurut KepMenLH No. 4/2001</div></div></div>
@@ -720,7 +798,7 @@ function viewSummary() {
             <div class="nx">${icon("download", "#0A6A8C", 18)}<span>Unduh CSV per foto, lalu unggah lagi di sesi berikutnya di lokasi yang sama untuk melihat perubahannya.</span></div>
             <div class="nx">${icon("book", "#0A6A8C", 18)}<span>Untuk laporan resmi, lanjutkan dengan survei UPT atau LIT.</span></div>
           </div></div>
-        ${spread.length > 1 ? `<div class="card"><h2 class="h3">Sebaran tutupan per foto</h2><div class="help">Satu titik = satu foto. Klik titik untuk membuka fotonya.</div>${spreadChart(spread, t)}</div>` : ""}
+        ${spread.length > 1 ? `<div class="card"><h2 class="h3">Kondisi tiap foto</h2><div class="help">Tiap foto punya angka sendiri dan masuk satu kategori. Angka sesi adalah rata-rata semua foto ini. Klik foto untuk membukanya.</div>${photoGroups(sum.rows, t)}</div>` : ""}
         <div class="card card-flush"><div class="tbl-h"><h2 class="h3">Hasil per foto</h2>
           <div class="filters">${filterBtn("all", "Semua")}${filterBtn("check", "Perlu dicek")}${filterBtn("skipped", "Dilewati")}${sum.excluded ? filterBtn("excluded", "Dikecualikan") : ""}</div></div>
           <div style="overflow-x:auto"><table class="table"><thead><tr><th>Foto</th><th class="n">Karang hidup<br><span class="th-s">% titik dasar</span></th><th class="n hide-sm">Bleaching<br><span class="th-s">% karang hidup</span></th><th class="n hide-sm">Titik dasar</th><th>Catatan</th><th></th></tr></thead>
@@ -734,12 +812,192 @@ function viewSummary() {
           <div class="help">${level === "rendah" ? "Pakai angkanya dengan sangat hati-hati." : "Cukup untuk gambaran awal, belum untuk laporan resmi."} “Tinggi” belum dipakai karena model belum diuji di perairan Indonesia.</div>
           <details class="more"><summary>Lihat alasannya ${icon("chevD", "#0A6A8C", 16)}</summary>${trust}</details></div>
         <div class="card"><h2 class="h3">Lokasi</h2>${(() => { const loc = sessionLocation(); return Number.isFinite(loc.lat)
-          ? `<div class="big-sentence" style="font-size:16px">${formatCoord(loc.lat, loc.lon)}</div><div class="help">${loc.source}</div><a class="btn btn-secondary btn-sm" style="margin-top:10px" href="${osmLink(loc.lat, loc.lon)}" target="_blank" rel="noopener">${icon("eye", "#0A6A8C", 16)}Lihat di OpenStreetMap</a>`
-          : `<p class="help" style="margin-top:6px">Lokasi tidak diisi. Bisa dicatat lewat GPS foto atau diisi manual saat membuat sesi.</p>`; })()}</div>
+          ? `${inBounds(mapGeo, loc.lat, loc.lon) ? mapFigure(mapGeo, { view: zoomView(mapGeo, loc.lat, loc.lon, 3), labels: false, extraClass: "mapbox-mini",
+              pins: [{ id: "now", lat: loc.lat, lon: loc.lon, value: sum.tLive, category: sum.category, current: true, label: `Lokasi sesi ini: ${pct(sum.tLive)} karang hidup` }] }) : ""}
+            <div class="big-sentence" style="font-size:16px;margin-top:10px">${formatCoord(loc.lat, loc.lon)}</div><div class="help">${loc.source}</div>
+            <div class="loc-actions">${inBounds(mapGeo, loc.lat, loc.lon) ? `<button class="btn btn-secondary btn-sm" data-action="open-map">${icon("map", "#0A6A8C", 16)}Lihat di Peta</button>` : ""}
+              <a class="btn btn-text btn-sm" href="${osmLink(loc.lat, loc.lon)}" target="_blank" rel="noopener">OpenStreetMap ${icon("chevR", "#0A6A8C", 16)}</a></div>`
+          : `<p class="help" style="margin-top:6px">Lokasi tidak diisi. Bisa dicatat lewat GPS foto, diketik, atau dipilih di peta saat membuat sesi.</p>`; })()}</div>
         ${compareCard(sum)}
       </aside>
     </div>
   </main>`;
+}
+
+// ---------------------------------------------------------------- photos by category (Ringkasan, PDF) and a category bar (Peta, PDF)
+const CAT_RANGE = { Buruk: "di bawah 25%", Sedang: "25–49%", Baik: "50–74%", "Baik sekali": "75% ke atas" };
+
+function groupByCategory(rows) {
+  const items = rows.filter((r) => Number.isFinite(r.n.tLive));
+  return Object.keys(CAT_RANGE).map((name) => ({ name, rows: items.filter((r) => kepmenlhCategory(r.n.tLive) === name).sort((a, b) => a.n.tLive - b.n.tLive) }));
+}
+
+// counts: [[category, n], ...]
+function catCounts(counts, unit) {
+  return `<div class="catbar">${counts.filter(([, n]) => n).map(([name, n]) => { const c = catOf(name); return `<span style="flex:${n};background:${c.bg};color:${c.fg}">${n}</span>`; }).join("")}</div>
+    <div class="catlist">${counts.map(([name, n]) => `<div class="cl-row">${badge(name)}<span>${n} ${unit}</span></div>`).join("")}</div>`;
+}
+
+// Ringkasan: every photo in the column of its own category, so the spread reads without a chart
+function photoGroups(rows, mean) {
+  const groups = groupByCategory(rows);
+  const total = groups.reduce((a, g) => a + g.rows.length, 0);
+  const top = groups.reduce((a, g) => (g.rows.length > a.rows.length ? g : a));
+  const meanCat = Number.isFinite(mean) ? kepmenlhCategory(mean) : null;
+  const mixed = groups.filter((g) => g.rows.length).length > 2;
+  const cols = groups.map((g) => `<div class="pg-col${g.name === meanCat ? " pg-mean" : ""}">
+      <div class="pg-h">${badge(g.name)}<span class="pg-n">${g.rows.length} foto</span></div>
+      <div class="pg-r">${CAT_RANGE[g.name]} karang hidup</div>
+      ${g.name === meanCat ? `<div class="pg-m">${icon("chart", "currentColor", 14)}Rata-rata sesi ${pct(mean)}</div>` : ""}
+      <div class="pg-phs">${g.rows.map((r) => `<button class="pg-ph" data-action="open-photo" data-id="${r.photo.id}" aria-label="${esc(r.photo.name)}: ${pct(r.n.tLive)} karang hidup">${thumbImg(r.photo)}<span class="pg-v">${pct(r.n.tLive)}</span></button>`).join("") || '<span class="pg-e">Tidak ada foto</span>'}</div>
+    </div>`).join("");
+  return `<p class="pg-lead"><b>${top.rows.length} dari ${total} foto</b> masuk kategori <b>${top.name}</b>.${mixed ? " Kondisinya beda-beda antar foto, jadi terumbu di lokasi ini mungkin tidak merata." : ""}</p>
+    <div class="pg">${cols}</div>`;
+}
+
+// ---------------------------------------------------------------- Peta
+// The current session, if it has a location and results; the demo sites of data/map-demo.json are made up (see there)
+function currentSite() {
+  const sum = summary();
+  const loc = sessionLocation();
+  if (!sum.used || !Number.isFinite(loc.lat)) return null;
+  const s = state.session;
+  return { id: "now", name: s.name || "Sesi ini", region: formatCoord(loc.lat, loc.lon), lat: loc.lat, lon: loc.lon, current: true, demo: false,
+    visits: [{ date: s.date, photos: sum.used, t_live: sum.tLive, p_bleached: sum.pBleached }] };
+}
+
+function mapSites() {
+  const demo = state.ui.mapDemo ? mapDemo.sites.map((site) => ({ ...site, demo: true, visits: [...site.visits].sort((a, b) => a.date.localeCompare(b.date)) })) : [];
+  const now = currentSite();
+  return (now ? [now] : []).concat(demo).map((site) => {
+    const last = site.visits[site.visits.length - 1];
+    const prev = site.visits.length > 1 ? site.visits[site.visits.length - 2] : null;
+    return { ...site, last, prev, category: Number.isFinite(last.t_live) ? kepmenlhCategory(last.t_live) : null };
+  });
+}
+
+function sitePin(site, extra = {}) {
+  return { id: site.id, lat: site.lat, lon: site.lon, value: site.last.t_live, category: site.category, demo: site.demo, current: site.current,
+    label: `${site.name}, ${site.region}: ${pct(site.last.t_live)} karang hidup, ${site.category || "tanpa kategori"}${site.demo ? " (data contoh fiktif)" : ""}`, ...extra };
+}
+
+function changeText(site) {
+  if (!site.prev) return "—";
+  const diff = site.last.t_live - site.prev.t_live;
+  return diff === 0 ? "tetap" : `${dec(diff, 0)} poin`.replace(/^(\d)/, "+$1");
+}
+
+function siteCard(site) {
+  if (!site) return `<div class="card site-card"><h2 class="h3">Detail lokasi</h2><p class="help" style="margin-top:6px">Pilih pin di peta atau baris di tabel untuk melihat detailnya.</p></div>`;
+  const last = site.last;
+  const mae = analysis.e4_test.points_60.cascade_mae_t_live;
+  let history = "";
+  if (site.prev) {
+    const diff = last.t_live - site.prev.t_live;
+    const word = diff < 0 ? "Turun" : diff > 0 ? "Naik" : "Tetap";
+    history = `<div class="sc-sec"><div class="kpi-l">Riwayat sesi di lokasi ini</div>
+      <div class="sc-rows">${site.visits.map((v) => `<div class="sc-row"><span>${esc(formatDate(v.date))}</span><b>${pct(v.t_live)}</b>${badge(kepmenlhCategory(v.t_live))}</div>`).join("")}</div>
+      <div class="help sc-note">${word}${diff ? ` ${dec(Math.abs(diff), 0)} poin` : ""} sejak ${esc(formatDate(site.prev.date))}. ${Math.abs(diff) < mae
+        ? `Selisih di bawah ±${dec(mae)} poin (kesalahan rata-rata model per foto) belum tentu perubahan nyata.`
+        : `Lebih besar dari kesalahan rata-rata model per foto (±${dec(mae)} poin), tetapi tetap perlu dicek dengan survei.`}</div></div>`;
+  }
+  return `<div class="card site-card"><div class="sc-h"><h2 class="h3">${esc(site.name)}</h2>${site.demo ? chip("Contoh fiktif", "warn", "alert") : site.current ? chip("Sesi ini", "info", "pin") : ""}</div>
+    <div class="help sc-where">${icon("pin", "currentColor", 14)}<span>${esc(site.region)}${site.demo ? ` · ${formatCoord(site.lat, site.lon)}` : ""}</span></div>
+    <div class="sc-num"><span class="sc-big">${pct(last.t_live)}</span><div class="sc-cat">${badge(site.category)}<div class="help">karang hidup · ${esc(formatDate(last.date))}</div></div></div>
+    ${iconArray(last.t_live)}
+    <div class="help sc-note">${last.photos} foto · bleaching ${pct(last.p_bleached)} dari karang hidup</div>
+    ${sitePhotos(site)}
+    ${history}
+    ${site.current ? `<a class="btn btn-secondary btn-sm" style="margin-top:18px" href="#/ringkasan">${icon("chart", "#0A6A8C", 16)}Buka ringkasan sesi</a>` : ""}</div>`;
+}
+
+// Photos of a site: the session's own photos, or for a demo site 3 illustration photos (Red Sea, see data/map-demo.json)
+function sitePhotos(site) {
+  if (site.current) {
+    const done = state.session.photos.filter((p) => p.status === "done");
+    if (!done.length) return "";
+    const shown = done.slice(0, 6).map((p) => `<button class="sc-ph" data-action="open-photo" data-id="${p.id}" aria-label="Buka ${esc(p.name)}">${thumbImg(p)}</button>`).join("");
+    return `<div class="sc-sec"><div class="kpi-l">Foto sesi ini</div><div class="sc-photos">${shown}</div>
+      <div class="help sc-note">${done.length > 6 ? `${done.length - 6} foto lain ada di ringkasan sesi. ` : ""}Klik foto untuk melihat titik-titiknya.</div></div>`;
+  }
+  const files = site.photos || [];
+  if (!files.length) return "";
+  const shown = files.map((file, i) => `<button class="sc-ph sc-ph-zoom" data-action="map-photo" data-file="${esc(file)}" data-site="${esc(site.id)}" aria-label="Perbesar foto ilustrasi ${i + 1}">
+      <img src="samples-demo/${esc(file)}" alt="" loading="lazy" decoding="async"></button>`).join("");
+  return `<div class="sc-sec sc-photos-sec"><div class="kpi-l">Foto contoh</div><div class="sc-photos">${shown}</div>
+    <div class="help sc-note">Ilustrasi dari Laut Merah (dataset Coralscapes) yang hasil modelnya mirip angka lokasi ini. Bukan foto dari lokasi ini.</div>
+    <button class="btn btn-secondary btn-sm sc-act" data-action="map-analyse" data-site="${esc(site.id)}">${icon("scan", "#0A6A8C", 16)}Analisis lengkap ${files.length} foto ini</button>
+    <div class="help sc-note">Lihat titik per titik: mana karang sehat, memutih, mati, atau substrat.</div></div>`;
+}
+
+function photoDialog(file, site) {
+  const dialog = $("#dialog");
+  const r = mapDemo.photo_results?.[file];
+  dialog.className = "dlg-photo";
+  dialog.innerHTML = `<img class="dlg-img" src="samples-demo/${esc(file)}" alt="Foto ilustrasi terumbu karang dari Laut Merah">
+    <div class="dlg-cap"><div class="kpi-l">Foto ilustrasi${site ? ` · ${esc(site.name)}` : ""}</div>
+      ${r ? `<p>Hasil model untuk foto ini: <b>${pct(r.t_live)} karang hidup</b> (${esc(kepmenlhCategory(r.t_live))})${r.p_bleached ? `, bleaching ${pct(r.p_bleached)} dari karang hidup` : ""}.</p>` : ""}
+      <p class="help">Foto dari Laut Merah (Coralscapes, Apache-2.0), dipilih karena hasilnya mirip angka lokasi contoh. Bukan foto dari lokasi ini; lokasi contoh dan angkanya fiktif.</p></div>
+    <div class="dlg-a"><button class="btn btn-secondary" value="close">Tutup</button>${site ? `<button class="btn btn-primary" value="analyse">${icon("scan", "#fff", 18)}Analisis lengkap</button>` : ""}</div>`;
+  dialog.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
+    dialog.close();
+    if (b.value === "analyse") openSitePhotos(site, file);
+  }));
+  dialog.showModal();
+}
+
+function viewMap() {
+  const sites = mapSites();
+  const selected = sites.find((site) => site.id === state.ui.mapSite) || null;
+  const sum = summary();
+  const loc = sessionLocation();
+  const now = sites.find((site) => site.current);
+  const outside = now && !inBounds(mapGeo, now.lat, now.lon);
+  const nowNote = outside
+    ? alertBox("info", "Lokasi sesi ini di luar peta Indonesia.", `${formatCoord(loc.lat, loc.lon)} · <a href="${osmLink(loc.lat, loc.lon)}" target="_blank" rel="noopener">Lihat di OpenStreetMap</a>`)
+    : now ? alertBox("ok", "Sesi ini ada di peta.", `Pin bercincin biru: ${esc(now.name)}, ${pct(now.last.t_live)} karang hidup.`)
+    : sum.used ? alertBox("info", "Sesi ini belum punya lokasi.", `Isi lokasinya di <a href="#/sesi">Sesi baru</a> (GPS foto, ketik koordinat, atau pilih di peta), lalu sesi ini muncul sebagai pin.`)
+    : "";
+  const demoNote = state.ui.mapDemo
+    ? alertBox("warn", "Data contoh, bukan hasil survei.", `${mapDemo.sites.length} lokasi dengan pin bergaris putus-putus dibuat-buat untuk menunjukkan tampilan peta: tempat, tanggal, dan angkanya fiktif. Foto contoh di aplikasi ini berasal dari Laut Merah, jadi belum ada data dari perairan Indonesia.`)
+    : "";
+  const pins = sites.map((site) => sitePin(site, { selected: site.id === state.ui.mapSite, interactive: true }));
+  const rows = sites.map((site) => `<tr class="clickable${site.id === state.ui.mapSite ? " sel" : ""}" data-action="map-site" data-id="${esc(site.id)}">
+      <td><b>${esc(site.name)}</b> ${site.demo ? chip("Contoh", "warn") : chip("Sesi ini", "info", "pin")}<div class="help">${esc(site.region)}</div></td>
+      <td class="hide-sm">${esc(formatDate(site.last.date))}</td><td class="n">${pct(site.last.t_live)}</td><td>${badge(site.category)}</td>
+      <td class="n hide-sm">${changeText(site)}</td></tr>`).join("");
+  const counts = ["Buruk", "Sedang", "Baik", "Baik sekali"].map((name) => [name, sites.filter((site) => site.category === name).length]);
+  const total = sites.length;
+  const bar = total ? catCounts(counts, "lokasi") : `<p class="help">Belum ada lokasi.</p>`;
+  return `${topbar(-1)}
+  <main class="page">
+    <div class="ph"><div><div class="crumb">Peta</div><h1 class="h2">Peta kondisi terumbu</h1>
+      <p class="psub">Satu pin = satu lokasi sesi. Angka di pin adalah tutupan karang hidup dari sesi terakhir, warnanya kategori KepMenLH.</p></div>
+      <div class="ph-r"><button class="btn btn-secondary" data-action="map-demo" aria-pressed="${state.ui.mapDemo}">${icon("eye", "#0A6A8C", 18)}${state.ui.mapDemo ? "Sembunyikan data contoh" : "Tampilkan data contoh"}</button>
+        <a class="btn btn-primary" href="#/sesi">${icon("plus", "#fff", 18)}Sesi baru</a></div></div>
+    ${demoNote || nowNote ? `<div class="map-notes">${demoNote}${nowNote}</div>` : ""}
+    <div class="cols cols-map">
+      <div class="col-main">
+        <div class="card map-card"><div class="mapscroll">${mapFigure(mapGeo, { pins })}</div>
+          ${mapLegend({ demo: state.ui.mapDemo, current: !!now })}
+          <div class="map-cap">Peta: Natural Earth 1:50m (domain publik), garis pantai disederhanakan. Peta ini digambar di perangkat, tanpa internet.</div></div>
+        <div class="card cat-card"><h2 class="h3">Sebaran kategori</h2><p class="help" style="margin-top:4px">Jumlah lokasi per kategori KepMenLH, dari sesi terakhir tiap lokasi.</p>${bar}</div>
+      </div>
+      <aside class="col-side">
+        ${siteCard(selected)}
+      </aside>
+    </div>
+    <div class="card card-flush" style="margin-top:20px"><div class="tbl-h"><h2 class="h3">Semua lokasi (${total})</h2></div>
+      <div style="overflow-x:auto"><table class="table"><thead><tr><th>Lokasi</th><th class="hide-sm">Sesi terakhir</th><th class="n">Karang hidup</th><th>Kategori</th><th class="n hide-sm">Perubahan</th></tr></thead>
+      <tbody>${rows || `<tr><td colspan="5" class="muted">Belum ada lokasi. Isi lokasi saat membuat sesi, atau tampilkan data contoh.</td></tr>`}</tbody></table></div></div>
+  </main>`;
+}
+
+// Sesi baru, "Pilih di peta": the first click zooms in, the next ones place the pin
+function pickView(loc) {
+  if (state.ui.pickView === "full") return fullView(mapGeo);
+  if (state.ui.pickView) return state.ui.pickView;
+  return Number.isFinite(loc.lat) && inBounds(mapGeo, loc.lat, loc.lon) ? zoomView(mapGeo, loc.lat, loc.lon) : fullView(mapGeo);
 }
 
 function rel(kind, title, detail) {
@@ -807,7 +1065,13 @@ function viewPhoto(arg) {
           <div style="margin-top:12px">${badge(n.seabed ? kepmenlhCategory(n.tLive) : null)}</div></div>
         ${lowConf}
         ${sel !== null ? pointCard(photo, sel, n) : `<div class="card"><div class="help">${icon("info", "#4A5E6E", 16)} Klik salah satu penanda di foto untuk melihat bagian yang diperiksa model dan seberapa yakin model di titik itu.</div></div>`}
-        <div><button class="btn btn-text" data-action="exclude" data-id="${photo.id}">${photo.excluded ? "Masukkan lagi foto ini ke ringkasan" : "Kecualikan foto ini dari ringkasan"}</button></div>
+        ${photo.excluded
+          ? `<div class="card ex-card ex-off"><div class="kpi-l">${icon("alert", "#7A4B00", 16)}Foto ini tidak dihitung</div>
+              <p class="help">Angkanya tidak ikut rata-rata sesi.</p>
+              <button class="btn btn-primary btn-sm" data-action="exclude" data-id="${photo.id}">${icon("plus", "#fff", 16)}Masukkan lagi ke ringkasan</button></div>`
+          : `<div class="card ex-card"><div class="kpi-l">Foto ini kurang layak?</div>
+              <p class="help">Misalnya keruh, bukan dasar laut, atau banyak titik ragu. Foto bisa dikeluarkan dari rata-rata sesi, dan dimasukkan lagi kapan saja.</p>
+              <button class="btn btn-secondary btn-sm" data-action="exclude" data-id="${photo.id}">${icon("x", "#0A6A8C", 16)}Kecualikan dari ringkasan</button></div>`}
         ${photo.sample ? `<div class="help">Foto contoh: Coralscapes validation #${photo.sample.validation_index} (${esc(photo.sample.original_name)}), Apache-2.0.</div>` : ""}
       </aside>
     </div>
@@ -970,7 +1234,7 @@ function viewAbout() {
         <div><b>CAM</b> Peta panas yang menunjukkan bagian potongan foto yang paling mendukung keputusan Tahap 2.</div>
       </div></div>
     <div class="card" style="margin-top:20px"><h2 class="h3">Data, lisensi, dan privasi</h2>
-      <p class="help" style="font-size:14px;line-height:22px;margin-top:10px">Coralscapes (Sauder et al., 2025), Apache-2.0; 10 foto validasinya dipakai sebagai foto contoh. NOAA PIFSC ESD Coral Bleaching Classification Dataset, Public Domain; ReefScan-ID tidak berafiliasi dengan NOAA. Model dijalankan dengan ONNX Runtime Web (MIT). Foto yang Anda unggah diproses di perangkat ini dan tidak dikirim ke server mana pun; file model disimpan di cache browser supaya kunjungan berikutnya lebih cepat.</p></div>
+      <p class="help" style="font-size:14px;line-height:22px;margin-top:10px">Coralscapes (Sauder et al., 2025), Apache-2.0; 10 foto validasinya dipakai sebagai foto contoh. NOAA PIFSC ESD Coral Bleaching Classification Dataset, Public Domain; ReefScan-ID tidak berafiliasi dengan NOAA. Model dijalankan dengan ONNX Runtime Web (MIT). Peta Indonesia digambar dari Natural Earth 1:50m (domain publik); lokasi bertanda "contoh" di halaman Peta adalah data fiktif untuk menunjukkan tampilan. Foto yang Anda unggah diproses di perangkat ini dan tidak dikirim ke server mana pun; file model disimpan di cache browser supaya kunjungan berikutnya lebih cepat. Tautan "Lihat di OpenStreetMap" membuka situs luar dan membawa koordinat lokasi sesi ke situs itu; peta di dalam aplikasi tidak memanggil server luar.</p></div>
   </main>`;
 }
 
@@ -1097,7 +1361,7 @@ function viewReport() {
     <h2 class="r-s">Ringkasan</h2><p class="r-p">${storyText(sum)}</p>
     <div class="r-two">
       <div><h2 class="r-s">Isi dasar laut (${num(sum.pooled.seabed)} titik)</h2>${composition(sum.counts)}</div>
-      <div><h2 class="r-s">Sebaran tutupan per foto</h2>${spread.length > 1 ? spreadChart(spread, t, null, { width: 400 }) : '<p class="r-p">Hanya satu foto.</p>'}</div>
+      <div><h2 class="r-s">Kondisi tiap foto</h2>${spread.length > 1 ? `<p class="r-p">Jumlah foto per kategori; angka sesi adalah rata-rata semua foto.</p>${catCounts(groupByCategory(sum.rows).map((g) => [g.name, g.rows.length]), "foto")}` : '<p class="r-p">Hanya satu foto.</p>'}</div>
     </div>
     <h2 class="r-s">Hasil per foto${all.length > shown.length ? ` (${shown.length} dari ${all.length}, lengkap di CSV)` : ""}</h2>
     <table class="r-table"><thead><tr><th>Foto</th><th class="n">Karang hidup<br>(% titik dasar)</th><th class="n">Bleaching<br>(% karang hidup)</th><th class="n">Titik dasar</th><th>Catatan</th></tr></thead><tbody>${rows}</tbody></table>
@@ -1199,10 +1463,31 @@ function afterRender(r) {
       const status = $("#loc-status");
       if (status) status.innerHTML = locationStatus(sessionLocation());
     }));
+    // typed coordinates move the pin of "Pilih di peta" once the field is left
+    app.querySelectorAll("[data-loc]").forEach((el) => el.addEventListener("change", () => { if (state.session.location.mode === "map") { state.ui.pickView = null; refresh(); } }));
+    $("#map-pick")?.addEventListener("click", (event) => {
+      const view = pickView(sessionLocation());
+      const point = fromClick(mapGeo, view, event.currentTarget.getBoundingClientRect(), event.clientX, event.clientY);
+      if (view.span >= fullView(mapGeo).span) state.ui.pickView = zoomView(mapGeo, point.lat, point.lon);
+      else {
+        state.ui.pickView = view;
+        state.session.location.lat = point.lat.toFixed(2);
+        state.session.location.lon = point.lon.toFixed(2);
+      }
+      refresh();
+    });
   }
   if (r.name === "ringkasan") {
     const input = $("#compare-input");
     input?.addEventListener("change", () => { if (input.files[0]) loadPreviousCsv(input.files[0]); });
+  }
+  if (r.name === "peta") {
+    // on a narrow screen the map scrolls sideways, so the selected pin is brought into view
+    const box = $(".mapscroll");
+    const pin = box?.querySelector(".mpin.on");
+    if (box && pin && box.scrollWidth > box.clientWidth) box.scrollLeft = pin.offsetLeft - box.clientWidth / 2;
+    // the demo JPEGs are not in git (scripts/make_demo_samples.py makes them), so a copy without them hides the strip
+    app.querySelectorAll(".sc-photos-sec img").forEach((img) => img.addEventListener("error", () => img.closest(".sc-photos-sec")?.remove(), { once: true }));
   }
   if (r.name === "foto") {
     const photo = photoById(Number(r.arg));
@@ -1222,7 +1507,7 @@ function afterRender(r) {
       heroObserver.observe(video);
     }
   }
-  const titles = { home: "ReefScan-ID · Estimasi kondisi terumbu karang dari foto selam", sesi: "Sesi baru · ReefScan-ID", proses: "Analisis · ReefScan-ID", ringkasan: "Ringkasan sesi · ReefScan-ID", foto: "Detail foto · ReefScan-ID", tentang: "Tentang & batasan · ReefScan-ID", logo: "Konsep logo · ReefScan-ID" };
+  const titles = { home: "ReefScan-ID · Estimasi kondisi terumbu karang dari foto selam", sesi: "Sesi baru · ReefScan-ID", proses: "Analisis · ReefScan-ID", ringkasan: "Ringkasan sesi · ReefScan-ID", foto: "Detail foto · ReefScan-ID", peta: "Peta · ReefScan-ID", tentang: "Tentang & batasan · ReefScan-ID", logo: "Konsep logo · ReefScan-ID" };
   document.title = r.name === "laporan" ? `Laporan ReefScan-ID - ${state.session.name || "sesi"} - ${state.session.date}` : titles[r.name] || titles.home;
 }
 
@@ -1232,7 +1517,13 @@ const actions = {
   remove: (el) => removePhoto(Number(el.dataset.id)),
   clear: () => { resetSession(); refresh(); },
   points: (el) => { state.session.points = Number(el.dataset.value); refresh(); },
-  "loc-mode": (el) => { state.session.location.mode = el.dataset.value; refresh(); },
+  "loc-mode": (el) => { state.session.location.mode = el.dataset.value; state.ui.pickView = null; refresh(); },
+  "pick-zoom-out": () => { state.ui.pickView = "full"; refresh(); },
+  "map-site": (el) => { state.ui.mapSite = el.dataset.id; refresh(); },
+  "map-demo": () => { state.ui.mapDemo = !state.ui.mapDemo; if (!state.ui.mapDemo && state.ui.mapSite !== "now") state.ui.mapSite = null; refresh(); },
+  "open-map": () => { state.ui.mapSite = "now"; go("#/peta"); },
+  "map-photo": (el) => photoDialog(el.dataset.file, mapDemo.sites.find((site) => site.id === el.dataset.site)),
+  "map-analyse": (el) => openSitePhotos(mapDemo.sites.find((site) => site.id === el.dataset.site)),
   start: () => startRun(),
   "retry-model": () => {
     worker?.terminate();
@@ -1290,22 +1581,18 @@ app.addEventListener("click", (event) => {
     actions[el.dataset.action](el, event);
     return;
   }
-  const dot = event.target.closest("circle[data-photo]");
-  if (dot) go(`#/foto/${dot.dataset.photo}`);
-});
-app.addEventListener("keydown", (event) => {
-  const dot = event.target.closest?.("circle[data-photo]");
-  if (dot && (event.key === "Enter" || event.key === " ")) { event.preventDefault(); go(`#/foto/${dot.dataset.photo}`); }
 });
 
 function confirmDialog(title, body, confirmText, onConfirm) {
   const dialog = $("#dialog");
+  dialog.className = "";
   dialog.innerHTML = `<h2 class="h3">${title}</h2><p class="psub" style="display:block">${body}</p>
     <div class="dlg-a"><button class="btn btn-secondary" value="cancel">Kembali</button><button class="btn btn-danger" value="ok">${confirmText}</button></div>`;
   dialog.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { dialog.close(); if (b.value === "ok") onConfirm(); }));
   dialog.showModal();
 }
 
+$("#dialog").addEventListener("click", (event) => { if (event.target === event.currentTarget && event.currentTarget.classList.contains("dlg-photo")) event.currentTarget.close(); });
 window.addEventListener("hashchange", () => { state.ui.point = null; refresh(); });
 window.addEventListener("beforeunload", (event) => {
   if (state.run && !state.run.finished && !state.run.cancelled) { event.preventDefault(); event.returnValue = ""; }
@@ -1316,7 +1603,8 @@ window.addEventListener("beforeunload", (event) => {
 if (new URLSearchParams(location.search).has("debug")) window.reefscanState = state;
 
 async function boot() {
-  [analysis, samples, hero] = await Promise.all(["data/analysis.json", "samples-demo/manifest.json", "data/hero.json"].map((u) => fetch(u).then((r) => r.json())));
+  [analysis, samples, hero, mapGeo, mapDemo] = await Promise.all(["data/analysis.json", "samples-demo/manifest.json", "data/hero.json", "data/map-indonesia.json", "data/map-demo.json"]
+    .map((u) => fetch(u).then((r) => r.json())));
   modelsInfo = await fetch("models/models.json").then((r) => r.json()).catch(() => null);
   refresh();
 }
