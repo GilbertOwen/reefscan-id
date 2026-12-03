@@ -149,6 +149,12 @@ function photoNumbers(photo) {
 }
 
 const lowConfidence = (n) => n.raguShare > analysis.low_confidence_photo.ragu_share_above;
+// "60 titik", or the mix when photos of one session were analysed with different point settings
+function pointsText(sum, fallback) {
+  const grids = Object.keys(sum.grids).map(Number).sort((a, b) => a - b);
+  if (grids.length <= 1) return `${grids[0] ?? fallback} titik`;
+  return "campuran: " + grids.map((g) => `${sum.grids[g]} foto ${g} titik`).join(", ");
+}
 
 function summary() {
   const photos = state.session.photos;
@@ -174,6 +180,7 @@ function summary() {
     ragu: rows.reduce((a, r) => a + r.n.ragu, 0),
     lowConf: rows.filter((r) => lowConfidence(r.n)),
     corrected: rows.reduce((a, r) => a + r.n.corrected, 0),
+    grids: rows.reduce((a, r) => ({ ...a, [r.photo.result.grid]: (a[r.photo.result.grid] || 0) + 1 }), {}),
   };
 }
 
@@ -767,6 +774,7 @@ function viewSummary() {
     lowConfCount ? rel("warn", `${lowConfCount} foto keyakinan rendah`, "Lebih dari 30% titiknya ragu, biasanya karena keruh, gelap, atau kebiruan. Periksa, lalu kecualikan kalau perlu.") : rel("ok", "Tidak ada foto berkeyakinan rendah", "Semua foto di bawah batas 30% titik ragu."),
     rel("warn", "Belum diuji di perairan Indonesia", "Model dilatih dengan foto Laut Merah dan Hawaii."),
     rel("warn", "Bleaching cenderung terbaca lebih rendah", `Di data uji, rata-rata ${dec(-analysis.e4_test.cascade_bias_p_bleached)} poin lebih rendah dari kenyataan. Anggap angkanya batas bawah.`),
+    Object.keys(sum.grids).length > 1 ? rel("warn", "Jumlah titik per foto tidak sama", `Sesi ini ${pointsText(sum, s.points)}. Rata-rata sesi menggabungkan keduanya.`) : "",
     sum.skipped + sum.failed ? rel("ok", "Foto yang dilewati tidak dihitung", `${sum.skipped + sum.failed} foto tanpa dasar laut atau tidak bisa dibaca.`) : "",
     sum.excluded ? rel("ok", `${sum.excluded} foto dikecualikan`, "Tidak masuk rata-rata sesi.") : "",
     sum.corrected ? rel("ok", `${sum.corrected} titik dikoreksi manual`, "Ikut dihitung dengan label baru, dan ditandai di CSV.") : "",
@@ -804,7 +812,7 @@ function viewSummary() {
     </div>
     ${state.ui.howread ? `<div class="howread"><div class="hr-h"><b>Cara membaca angka di atas</b><button class="btn btn-text" data-action="howread">Sembunyikan</button></div>
       <div class="hr-steps">
-        <div class="hr-s"><span class="hr-n">1</span><div><div class="hr-t">${s.points} titik di tiap foto</div><div class="hr-p">Titik yang jatuh di air, ikan, atau alat tidak dihitung.</div></div></div>
+        <div class="hr-s"><span class="hr-n">1</span><div><div class="hr-t">${Object.keys(sum.grids).length > 1 ? `Titik per foto ${pointsText(sum, s.points)}` : `${pointsText(sum, s.points)} di tiap foto`}</div><div class="hr-p">Titik yang jatuh di air, ikan, atau alat tidak dihitung.</div></div></div>
         <div class="hr-s"><span class="hr-n">2</span><div><div class="hr-t">Tiap titik diberi label</div><div class="hr-p">${marker("healthy", { size: 16, light: true })} sehat ${marker("bleached", { size: 16, light: true })} memutih ${marker("dead", { size: 16, light: true })} mati ${marker("substrate", { size: 16, light: true })} substrat</div></div></div>
         <div class="hr-s"><span class="hr-n">3</span><div><div class="hr-t">Dihitung jadi persen</div><div class="hr-p">Titik karang hidup ÷ titik di dasar laut. Angka sesi = rata-rata semua foto.</div></div></div>
       </div></div>` : `<div style="margin-top:12px"><button class="btn btn-text" data-action="howread">${icon("info", "#0A6A8C", 18)}Cara membaca angka</button></div>`}
@@ -1340,7 +1348,7 @@ function compareCard(sum) {
     <div class="cmp-row cmp-h"><span></span><span>Dulu</span><span>Sekarang</span><span>Selisih</span></div>
     ${row("Karang hidup", prev.tLive, sum.tLive, pctLive)}${row("Memutih", prev.pBleached, sum.pBleached)}
     <div class="cmp-row"><span>Kategori</span><span>${badge(prev.category)}</span><span>${badge(sum.category)}</span><span></span></div>
-    <p class="help" style="margin-top:10px">${verdict}${String(prev.points) !== String(state.session.points) && prev.points ? ` Sesi lama memakai ${prev.points} titik per foto.` : ""}</p>
+    <p class="help" style="margin-top:10px">${verdict}${String(prev.points) !== String(state.session.points) && prev.points ? (prev.points === "campuran" ? " Sesi lama memakai jumlah titik yang tidak sama per foto." : ` Sesi lama memakai ${prev.points} titik per foto.`) : ""}</p>
     <button class="btn btn-text" data-action="compare-clear">Hapus perbandingan</button></div>`;
 }
 
@@ -1403,7 +1411,7 @@ function viewReport() {
     <h2 class="r-s">Hasil per foto${all.length > shown.length ? ` (${shown.length} dari ${all.length}, lengkap di CSV)` : ""}</h2>
     <table class="r-table"><thead><tr><th>Foto</th><th class="n">Karang hidup<br>(% titik dasar)</th><th class="n">Bleaching<br>(% karang hidup)</th><th class="n">Titik dasar</th><th>Catatan</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="r-two">
-      <div><h2 class="r-s">Metode singkat</h2><p class="r-p">${s.points} titik grid di setiap foto, seperti metode transek foto (UPT). Tahap 1 (SegFormer-B0) memisahkan karang, substrat, dan objek lain; Tahap 2 (EfficientNet-B0) memberi label sehat, bleaching, atau mati pada titik karang. Angka sesi adalah rata-rata semua foto. Di 392 foto uji, angka karang hidup per foto rata-rata meleset ±${dec(mae)} poin.</p></div>
+      <div><h2 class="r-s">Metode singkat</h2><p class="r-p">Titik grid di setiap foto (${pointsText(sum, s.points)}), seperti metode transek foto (UPT). Tahap 1 (SegFormer-B0) memisahkan karang, substrat, dan objek lain; Tahap 2 (EfficientNet-B0) memberi label sehat, bleaching, atau mati pada titik karang. Angka sesi adalah rata-rata semua foto. Di 392 foto uji, angka karang hidup per foto rata-rata meleset ±${dec(mae)} poin.</p></div>
       <div><h2 class="r-s">Batasan</h2><p class="r-p">Model belajar dari foto Laut Merah dan Hawaii, belum dari perairan Indonesia. Foto penyelam diambil miring, tidak setara frame UPT. Bleaching cenderung terbaca lebih sedikit, dan karang mati sering terbaca substrat. Foto gelap, sangat biru, atau buram membuat hasil kurang tepat.</p></div>
     </div>
     <footer class="r-foot">Estimasi kasar, bukan pengganti survei resmi. Data latih: Coralscapes (Apache-2.0), NOAA PIFSC ESD Coral Bleaching (Public Domain). Model: Tahap 1 SegFormer-B0${m ? ` (${m.stage1.sha256.slice(0, 8)})` : ""}, Tahap 2 EfficientNet-B0${m ? ` (${m.stage2.sha256.slice(0, 8)})` : ""}. Dihitung di perangkat pengguna; foto tidak dikirim ke server.</footer>
@@ -1456,7 +1464,7 @@ function csvPhotos() {
       plat, plon, p.result.size.width, p.result.size.height, p.result.seed, version]);
   });
   const sum = summary();
-  rows.push([s.name, s.date, lat, lon, "RATA-RATA SESI", "ringkasan", `rata_rata_${sum.used}_foto`, s.points, sum.pooled.seabed, ...sum.counts,
+  rows.push([s.name, s.date, lat, lon, "RATA-RATA SESI", "ringkasan", `rata_rata_${sum.used}_foto`, Object.keys(sum.grids).length > 1 ? "campuran" : (Object.keys(sum.grids)[0] ?? s.points), sum.pooled.seabed, ...sum.counts,
     round(sum.tLive, 1), round(sum.pBleached, 1), sum.category || "", sum.ragu, sum.corrected, "", "", "", "", "", version]);
   download(`reefscan_${fileStem()}_per_foto.csv`, csv(rows));
 }
