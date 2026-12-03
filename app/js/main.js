@@ -784,12 +784,12 @@ function viewSummary() {
     <div class="kpis">
       <div class="card kpi-main kpi-dark"><div class="kpi-l">Tutupan karang hidup</div>
         <div class="kpi-row"><div class="kpi-b">${pct(t)}</div><div>${badge(sum.category)}<div class="kpi-cs">kondisi menurut KepMenLH No. 4/2001</div></div></div>
-        <div class="big-sentence">${Number.isFinite(t) ? `±${Math.round(t / 10)} dari 10 titik di dasar laut adalah karang hidup` : "Belum ada titik dasar laut yang dihitung"}</div>
+        <div class="big-sentence">${Number.isFinite(t) ? `Sekitar ${Math.round(t / 10)} dari 10 titik di dasar laut adalah karang hidup` : "Belum ada titik dasar laut yang dihitung"}</div>
         <div style="margin-top:8px">${iconArray(t, { dark: true })}</div>
         ${catScale(t, { dark: true })}${near}
         <div class="kpi-f">Rata-rata ${sum.rows.filter((r) => Number.isFinite(r.n.tLive)).length} foto · tiap foto antara ${pct(sum.tMin)} dan ${pct(sum.tMax)}</div></div>
       <div class="card"><div class="kpi-l">Karang memutih (bleaching)</div>
-        <div class="big-sentence">${!Number.isFinite(bleachedShare) ? "Tidak ada karang hidup terbaca" : ratio ? `±1 dari ${ratio} karang hidup memutih` : "Tidak terlihat karang yang memutih"}</div>
+        <div class="big-sentence">${!Number.isFinite(bleachedShare) ? "Tidak ada karang hidup terbaca" : ratio ? `Sekitar 1 dari ${ratio} karang hidup memutih` : "Tidak terlihat karang yang memutih"}</div>
         ${waffle(bleachedShare)}
         <div class="kpi-f"><b>${pct(bleachedShare)}</b> dari karang hidup (${num(sum.counts[1])} dari ${num(liveTotal)} titik)</div>
         <div class="help" style="margin-top:8px">${icon("alert", "#7A4B00", 14)} Bisa lebih banyak dari ini: model sering melewatkan bleaching.</div></div>
