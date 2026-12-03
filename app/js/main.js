@@ -14,6 +14,7 @@ const MIN_LIVE_FOR_P = 5;
 const LOW_RES_HEIGHT = 512;
 
 let analysis = null;
+const ESTIMATE_NOTE = "Hasilnya estimasi dari foto, bukan survei resmi.";
 let modelsInfo = null;
 let samples = null;
 let hero = null;
@@ -711,7 +712,7 @@ function viewProcess() {
       <aside class="col-side">
         <div class="card kpi-dark"><h2 class="h3">Hasil sementara</h2>
           <div class="kpi-s">${pctLive(interim)}</div><div class="kpi-f">Rata-rata tutupan karang hidup dari ${doneNow.length} foto</div>
-          ${catScale(interim, { dark: true })}<div class="help" style="margin-top:12px">Angka bisa berubah sampai semua foto selesai.</div></div>
+          ${catScale(interim, { dark: true })}<div class="help" style="margin-top:12px">Angka bisa berubah sampai semua foto selesai. ${ESTIMATE_NOTE}</div></div>
         <div class="note-inline">${icon("lock", "#0A5470", 18)}<span>Foto diproses di perangkat Anda dan tidak diunggah ke server.</span></div>
         ${run.finished ? "" : alertBox("warn", "Biarkan tab ini terbuka.", "Menutup atau memuat ulang halaman menghentikan analisis, dan hasil yang sudah selesai ikut hilang.")}
       </aside>
@@ -918,7 +919,7 @@ function siteCard(site) {
     <div class="help sc-where">${icon("pin", "currentColor", 14)}<span>${esc(site.region)}${site.demo ? ` · ${formatCoord(site.lat, site.lon)}` : ""}</span></div>
     <div class="sc-num"><span class="sc-big">${pctLive(last.t_live)}</span><div class="sc-cat">${badge(site.category)}<div class="help">karang hidup · ${esc(formatDate(last.date))}</div></div></div>
     ${iconArray(last.t_live)}
-    <div class="help sc-note">${last.photos} foto · bleaching ${pct(last.p_bleached)} dari karang hidup</div>
+    <div class="help sc-note">${last.photos} foto · bleaching ${pct(last.p_bleached)} dari karang hidup. ${ESTIMATE_NOTE}</div>
     ${sitePhotos(site)}
     ${history}
     ${site.current ? `<a class="btn btn-secondary btn-sm" style="margin-top:18px" href="#/ringkasan">${icon("chart", "#0A6A8C", 16)}Buka ringkasan sesi</a>` : ""}</div>`;
@@ -1075,7 +1076,7 @@ function viewPhoto(arg) {
         <div class="card kpi-dark"><h2 class="h3">Foto ini</h2>
           <div class="dstat"><div><div class="kpi-l">Karang hidup</div><div class="kpi-b3">${pctLive(n.tLive)}</div><div class="kpi-f">${n.live} dari ${n.seabed} titik dasar</div></div>
             <div><div class="kpi-l">Bleaching</div><div class="kpi-b3">${n.live >= MIN_LIVE_FOR_P ? pct(n.pBleached) : "—"}</div><div class="kpi-f">${n.live >= MIN_LIVE_FOR_P ? `${n.counts[1]} dari ${n.live} karang hidup` : `Hanya ${n.live} titik karang hidup, minimal ${MIN_LIVE_FOR_P} untuk persentase.`}</div></div></div>
-          <div style="margin-top:12px">${badge(n.seabed ? kepmenlhCategory(n.tLive) : null)}</div></div>
+          <div style="margin-top:12px">${badge(n.seabed ? kepmenlhCategory(n.tLive) : null)}</div><div class="help" style="margin-top:8px">${ESTIMATE_NOTE}</div></div>
         ${lowConf}
         ${sel !== null ? pointCard(photo, sel, n) : `<div class="card"><div class="help">${icon("info", "#4A5E6E", 16)} Klik salah satu penanda di foto untuk melihat bagian yang diperiksa model dan seberapa yakin model di titik itu.</div></div>`}
         ${photo.excluded
