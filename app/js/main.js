@@ -1397,7 +1397,7 @@ function viewReport() {
       <div class="r-head-r">Laporan sesi selam<br><span>Dibuat ${esc(formatDate(localDate()))} · ReefScan-ID v0.2</span></div></header>
     <div class="r-line"></div>
     <h1 class="r-title">${esc(s.name || "Sesi tanpa nama")}</h1>
-    <div class="r-meta">${esc(formatDate(s.date))} · ${Number.isFinite(loc.lat) ? formatCoord(loc.lat, loc.lon) : "lokasi tidak diisi"} · ${sum.used} foto dihitung${sum.skipped + sum.failed ? ` (${sum.skipped + sum.failed} dilewati)` : ""}${sum.excluded ? `, ${sum.excluded} dikecualikan` : ""} · ${num(sum.pooled.seabed)} titik dasar dari ${num(sum.points)} titik (${s.points} per foto)</div>
+    <div class="r-meta">${esc(formatDate(s.date))} · ${Number.isFinite(loc.lat) ? formatCoord(loc.lat, loc.lon) : "lokasi tidak diisi"} · ${sum.used} foto dihitung${sum.skipped + sum.failed ? ` (${sum.skipped + sum.failed} dilewati)` : ""}${sum.excluded ? `, ${sum.excluded} dikecualikan` : ""} · ${num(sum.pooled.seabed)} titik dasar dari ${num(sum.points)} titik (${Object.keys(sum.grids).length > 1 ? pointsText(sum, s.points) : `${pointsText(sum, s.points).replace(" titik", "")} per foto`})</div>
     <div class="r-kpis">
       <div class="r-k r-kp"><div class="r-kl">Tutupan karang hidup</div><div class="r-kv">${pctLive(t)} ${badge(sum.category)}</div>${catScale(t)}</div>
       <div class="r-k"><div class="r-kl">Karang memutih (bleaching)</div><div class="r-kv">${pct(sum.pBleached)}</div><div class="r-ks">dari karang hidup (${num(sum.counts[1])} dari ${num(live)} titik). Bisa lebih tinggi dari ini.</div></div>
