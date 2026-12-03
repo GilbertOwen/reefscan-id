@@ -1,5 +1,7 @@
 {
   "drafted_with": "AI assistance (Claude); record in the AI usage log",
+  "hub": "https://huggingface.co/ReefScanID/reefscan-id-models/resolve/61e695ca764445a49d73a8bd7e7d6e7ede381479/",
+  "hub_note": "The app loads the ONNX files and the demo JPEGs from this Hugging Face commit (pinned, never main). Remove \"hub\" to load app/models/ and app/samples-demo/ instead, e.g. to test a new export before uploading it with /qchf.",
   "models": {
     "stage1": {
       "file": "stage1_segformer_b0.onnx",

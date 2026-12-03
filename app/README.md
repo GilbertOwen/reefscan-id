@@ -26,9 +26,9 @@ The app runs the frozen E4 cascade in the browser with `onnxruntime-web`. Photos
 | `js/engine.js` | The cascade per photo and the session summary: working photo 1024 px high, stage 1 at 512 px high, E4 points, stage 1 read at the points, 128 px patches, stage 2, T_live, P_bleached, KepMenLH |
 | `js/pil-resize.js` | Pillow's `resize(..., Image.BILINEAR)` ported from `libImaging/Resample.c`, so the browser gets the notebooks' pixels |
 | `js/numpy-random.js` | numpy's `default_rng(seed).random()` (SeedSequence + PCG64), so the app places the E4 points |
-| `models/` | The ONNX files from `Checkpoints/onnx` (not committed) |
+| `models/` | `models.json`, whose `hub` pins the Hugging Face commit the ONNX files load from ([ReefScanID/reefscan-id-models](https://huggingface.co/ReefScanID/reefscan-id-models)); a local copy of the ONNX files is optional and not committed |
 | `samples/` | 10 Coralscapes validation photos, original PNG bytes, for the parity test (Apache-2.0, see `samples/ATTRIBUTION.md`) |
-| `samples-demo/` | 10 lighter JPEG validation photos for "Coba dengan foto contoh", 4 with bleaching (see `samples-demo/ATTRIBUTION.md`) |
+| `samples-demo/` | `manifest.json` and `ATTRIBUTION.md` of the 10 lighter JPEG validation photos for "Coba dengan foto contoh", 4 with bleaching; the JPEGs load from the same Hugging Face commit |
 | `test/make_reference.py` | Python reference from notebook 12's code: runs ONNX Runtime on the samples in 5 shapes |
 | `test/parity.mjs` | Gate W1: the JS engine (onnxruntime-web, WASM) against the Python reference |
 
@@ -46,8 +46,8 @@ The app runs the frozen E4 cascade in the browser with `onnxruntime-web`. Photos
 Model files and photos are not in git (team rule: no data or checkpoints in the repo), so after cloning:
 
 1. `cd app && npm install` (also copies the onnxruntime-web files into `vendor/`).
-2. Copy `stage1_segformer_b0.onnx` and `stage2_efficientnet_b0.onnx` from Drive `ReefScan-ID/Checkpoints/onnx` into `app/models/` (`models.json` is already here; the worker checks nothing else, so keep the three files of one export together).
-3. Optional, for "Coba dengan foto contoh" and the parity test: `python -I -X utf8 test/fetch_samples.py samples 5` (10 original validation PNGs, about 23 MB read from Hugging Face), then `python -I -X utf8 scripts/make_demo_samples.py` (the 10 lighter demo JPEGs, 4 of them with bleaching).
+2. Nothing to copy for the models: the worker downloads both ONNX files from the commit pinned in `models.json` (`hub`, on [ReefScanID/reefscan-id-models](https://huggingface.co/ReefScanID/reefscan-id-models)) and checks each against the sha256 in `models.json` before caching it. To test a new export first, remove `hub`, put the two ONNX files in `app/models/`, and upload them with `/qchf` once they pass (then pin the new commit).
+3. Optional, for the parity test: `python -I -X utf8 test/fetch_samples.py samples 5` (10 original validation PNGs, about 23 MB read from Hugging Face). Only without `hub` in `models.json` does "Coba dengan foto contoh" need the demo JPEGs here too: then also run `python -I -X utf8 scripts/make_demo_samples.py` (the 10 lighter demo JPEGs, 4 of them with bleaching).
 4. From the repository root: `python -I tools/serve_app.py 5173` (sets the `.mjs`/`.wasm`/`.woff2` MIME types), then open http://localhost:5173. `?debug` exposes the state as `window.reefscanState` for checks.
 
 `img/hero_val_101.jpg` and `img/how_area_101.jpg` are small UI images made from Coralscapes validation photo 101 (Apache-2.0), with the real model output.
@@ -57,7 +57,7 @@ Checked in the browser on 2026-11-21 with the 10 sample photos, 60 points: the s
 ## Speed and weight (checked 2026-11-21)
 
 - `coi-sw.js` adds the cross-origin isolation headers (COOP/COEP) through a service worker, because GitHub Pages cannot set headers. The page then has SharedArrayBuffer and onnxruntime-web uses up to 4 threads. In Chrome on the 6-core laptop: 10 sample photos in 7.1 s (0.6 to 0.9 s per photo) instead of 24 s, with the same 600 labels as the Python reference.
-- First visit to Sesi baru downloads the models (31 MB, then kept in the Cache API) and the onnxruntime wasm (14.8 MB, cached by the browser; GitHub Pages compresses it). The Beranda video is 2.3 MB. The sample photos (23 MB) load only on "Coba dengan foto contoh".
+- First visit to Sesi baru downloads the models from Hugging Face (31 MB, checked by sha256, then kept in the Cache API) and the onnxruntime wasm (14.8 MB, cached by the browser). The Beranda video is 2.3 MB. The demo photos (3.4 MB, also from Hugging Face) load only on "Coba dengan foto contoh" and on the Peta site cards. Hugging Face sends CORS headers on both hops (huggingface.co and its CDN), which COEP `require-corp` needs; the demo `<img>` tags use `crossorigin="anonymous"` for the same reason.
 - Scrolling: lists show 320 px JPEG thumbnails made once per photo (not the full photo); the hero video pauses when it is off screen; no `backdrop-filter`; lighter shadows; `content-visibility` on the Beranda sections.
 
 ## W3 additions
@@ -109,5 +109,5 @@ With that file present (2026-11-21): 1,555 of 1,555 points of these photos (2:1 
 ## Notes for W3 and W4
 
 - Decode photos with `createImageBitmap(file, { imageOrientation: "from-image", colorSpaceConversion: "none" })`: EXIF orientation applied, no colour profile conversion (Pillow ignores profiles too).
-- The ONNX files are 15 and 16 MB; GitHub Pages serves them, but the team rule is not to commit checkpoints, so the deploy may load them from a release asset or Hugging Face instead (decide in W4).
-- The same rule touches the photos: only `samples-demo/` (3.5 MB) is needed for the deployed app; `samples/` (23 MB) is only for the parity test. Decide in W4.
+- Model and photo hosting (decided 2026-12-03): the team rule is not to commit checkpoints or data, so the ONNX files and the demo JPEGs live on [ReefScanID/reefscan-id-models](https://huggingface.co/ReefScanID/reefscan-id-models) (public, NVIDIA Source Code License for SegFormer, non-commercial; the demo photos keep Coralscapes' Apache-2.0 with a copy of the license). The app loads them from a pinned commit, never `main`. `samples/` (23 MB) is only for the parity test and stays local.
+- Changing a model: upload the new files with `/qchf` (a PR), merge it, then put the new commit in `hub` and the new sha256 in `models.json`. The browser cache name comes from the sha256, so visitors download the new files once. Going back is the same edit with the old commit.

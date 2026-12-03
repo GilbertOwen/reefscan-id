@@ -246,7 +246,7 @@ async function addSamples() {
   state.ui.notice = null;
   try {
     const files = await Promise.all(samples.photos.map(async (s) => {
-      const response = await fetch("samples-demo/" + s.file);
+      const response = await fetch(demoUrl(s.file));
       if (!response.ok) throw new Error(s.file);
       return new File([await response.blob()], s.file, { type: "image/jpeg" });
     }));
@@ -254,7 +254,7 @@ async function addSamples() {
   } catch {
     state.session.sample = false;
     state.session.name = "";
-    state.ui.notice = { kind: "err", title: "Foto contoh belum tersedia", body: "File foto contoh tidak ditemukan di server ini (lihat app/README.md, langkah 3). Anda tetap bisa mengunggah foto sendiri." };
+    state.ui.notice = { kind: "err", title: "Foto contoh belum tersedia", body: `${demoMissing()} Anda tetap bisa mengunggah foto sendiri.` };
   }
 }
 
@@ -266,14 +266,14 @@ async function analyseSitePhotos(site, file = null) {
   state.session.sample = true;
   try {
     const files = await Promise.all(site.photos.map(async (name) => {
-      const response = await fetch("samples-demo/" + name);
+      const response = await fetch(demoUrl(name));
       if (!response.ok) throw new Error(name);
       return new File([await response.blob()], name, { type: "image/jpeg" });
     }));
     addFiles(files, { sample: true });
   } catch {
     resetSession();
-    state.ui.notice = { kind: "err", title: "Foto contoh belum tersedia", body: "File foto contoh tidak ditemukan di server ini (lihat app/README.md, langkah 3)." };
+    state.ui.notice = { kind: "err", title: "Foto contoh belum tersedia", body: demoMissing() };
     go("#/sesi");
     return;
   }
@@ -291,6 +291,19 @@ function openSitePhotos(site, file = null) {
   if (!n) { analyseSitePhotos(site, file); return; }
   confirmDialog("Buka foto ilustrasi sebagai sesi baru?", `Foto ilustrasi dianalisis sebagai sesi tersendiri, jadi sesi yang sedang dibuka (${n} foto) akan ditutup. Unduh CSV dulu kalau ingin menyimpannya.`,
     "Analisis foto ilustrasi", () => analyseSitePhotos(site, file));
+}
+
+// Demo JPEGs: from the pinned Hugging Face commit in models.json ("hub"), or app/samples-demo/ without it.
+// manifest.json stays in git and is always read locally.
+function demoUrl(name) {
+  return (modelsInfo?.hub ? modelsInfo.hub + "samples-demo/" : "samples-demo/") + name;
+}
+
+// why the demo JPEGs did not load, for the notice
+function demoMissing() {
+  return modelsInfo?.hub
+    ? "Foto contoh tidak bisa diunduh dari Hugging Face. Periksa koneksi internet, lalu coba lagi."
+    : "File foto contoh tidak ditemukan di server ini (lihat app/README.md, langkah 3).";
 }
 
 // Session position: the mean of the photos' GPS, or typed by the user, or none. Only recorded, never used by the model.
@@ -420,7 +433,7 @@ function modelStatus() {
       <div class="prog" aria-hidden="true"><div class="prog-f" style="width:${share.toFixed(0)}%"></div></div>
       <div class="help" style="margin-top:6px">${(m.loaded / 1e6).toFixed(1)} dari ${m.total ? (m.total / 1e6).toFixed(1) : "±31"} MB. Kunjungan berikutnya memakai cache.</div>`;
   }
-  return `<div class="help">Model (±31 MB) diunduh saat Anda masuk ke halaman ini, lalu disimpan di cache browser.</div>`;
+  return `<div class="help">Model (±31 MB) diunduh dari Hugging Face saat Anda masuk ke halaman ini, lalu disimpan di cache browser.</div>`;
 }
 
 // ---------------------------------------------------------------- Beranda
@@ -923,7 +936,7 @@ function sitePhotos(site) {
   const files = site.photos || [];
   if (!files.length) return "";
   const shown = files.map((file, i) => `<button class="sc-ph sc-ph-zoom" data-action="map-photo" data-file="${esc(file)}" data-site="${esc(site.id)}" aria-label="Perbesar foto ilustrasi ${i + 1}">
-      <img src="samples-demo/${esc(file)}" alt="" loading="lazy" decoding="async"></button>`).join("");
+      <img src="${esc(demoUrl(file))}" crossorigin="anonymous" alt="" loading="lazy" decoding="async"></button>`).join("");
   return `<div class="sc-sec sc-photos-sec"><div class="kpi-l">Foto contoh</div><div class="sc-photos">${shown}</div>
     <div class="help sc-note">Ilustrasi dari Laut Merah (dataset Coralscapes) yang hasil modelnya mirip angka lokasi ini. Bukan foto dari lokasi ini.</div>
     <button class="btn btn-secondary btn-sm sc-act" data-action="map-analyse" data-site="${esc(site.id)}">${icon("scan", "#0A6A8C", 16)}Analisis lengkap ${files.length} foto ini</button>
@@ -934,7 +947,7 @@ function photoDialog(file, site) {
   const dialog = $("#dialog");
   const r = mapDemo.photo_results?.[file];
   dialog.className = "dlg-photo";
-  dialog.innerHTML = `<img class="dlg-img" src="samples-demo/${esc(file)}" alt="Foto ilustrasi terumbu karang dari Laut Merah">
+  dialog.innerHTML = `<img class="dlg-img" src="${esc(demoUrl(file))}" crossorigin="anonymous" alt="Foto ilustrasi terumbu karang dari Laut Merah">
     <div class="dlg-cap"><div class="kpi-l">Foto ilustrasi${site ? ` · ${esc(site.name)}` : ""}</div>
       ${r ? `<p>Hasil model untuk foto ini: <b>${pct(r.t_live)} karang hidup</b> (${esc(kepmenlhCategory(r.t_live))})${r.p_bleached ? `, bleaching ${pct(r.p_bleached)} dari karang hidup` : ""}.</p>` : ""}
       <p class="help">Foto dari Laut Merah (Coralscapes, Apache-2.0), dipilih karena hasilnya mirip angka lokasi contoh. Bukan foto dari lokasi ini; lokasi contoh dan angkanya fiktif.</p></div>
@@ -1234,7 +1247,7 @@ function viewAbout() {
         <div><b>CAM</b> Peta panas yang menunjukkan bagian potongan foto yang paling mendukung keputusan Tahap 2.</div>
       </div></div>
     <div class="card" style="margin-top:20px"><h2 class="h3">Data, lisensi, dan privasi</h2>
-      <p class="help" style="font-size:14px;line-height:22px;margin-top:10px">Coralscapes (Sauder et al., 2025), Apache-2.0; 10 foto validasinya dipakai sebagai foto contoh. NOAA PIFSC ESD Coral Bleaching Classification Dataset, Public Domain; ReefScan-ID tidak berafiliasi dengan NOAA. Model dijalankan dengan ONNX Runtime Web (MIT). Peta Indonesia digambar dari Natural Earth 1:50m (domain publik); lokasi bertanda "contoh" di halaman Peta adalah data fiktif untuk menunjukkan tampilan. Foto yang Anda unggah diproses di perangkat ini dan tidak dikirim ke server mana pun; file model disimpan di cache browser supaya kunjungan berikutnya lebih cepat. Tautan "Lihat di OpenStreetMap" membuka situs luar dan membawa koordinat lokasi sesi ke situs itu; peta di dalam aplikasi tidak memanggil server luar.</p></div>
+      <p class="help" style="font-size:14px;line-height:22px;margin-top:10px">Coralscapes (Sauder et al., 2025), Apache-2.0; 10 foto validasinya dipakai sebagai foto contoh. NOAA PIFSC ESD Coral Bleaching Classification Dataset, Public Domain; ReefScan-ID tidak berafiliasi dengan NOAA. Model Tahap 1 adalah turunan SegFormer <code>nvidia/mit-b0</code> dan tunduk pada <a href="https://huggingface.co/ReefScanID/reefscan-id-models/blob/main/LICENSE" target="_blank" rel="noopener">NVIDIA Source Code License for SegFormer</a>: hanya untuk penggunaan non-komersial (riset atau evaluasi). File model, foto contoh, dan lisensinya ada di <a href="https://huggingface.co/ReefScanID/reefscan-id-models" target="_blank" rel="noopener">Hugging Face ReefScanID/reefscan-id-models</a>. Model dijalankan dengan ONNX Runtime Web (MIT). Peta Indonesia digambar dari Natural Earth 1:50m (domain publik); lokasi bertanda "contoh" di halaman Peta adalah data fiktif untuk menunjukkan tampilan. Foto yang Anda unggah diproses di perangkat ini dan tidak dikirim ke server mana pun. Yang diunduh dari Hugging Face hanya file model (sekali, lalu disimpan di cache browser supaya kunjungan berikutnya lebih cepat) dan foto contoh saat dibuka. Tautan "Lihat di OpenStreetMap" membuka situs luar dan membawa koordinat lokasi sesi ke situs itu; peta di dalam aplikasi tidak memanggil server luar.</p></div>
   </main>`;
 }
 
@@ -1486,7 +1499,7 @@ function afterRender(r) {
     const box = $(".mapscroll");
     const pin = box?.querySelector(".mpin.on");
     if (box && pin && box.scrollWidth > box.clientWidth) box.scrollLeft = pin.offsetLeft - box.clientWidth / 2;
-    // the demo JPEGs are not in git (scripts/make_demo_samples.py makes them), so a copy without them hides the strip
+    // the demo JPEGs are not in git: if they do not load (Hugging Face unreachable, or no local copy without "hub"), the strip is hidden
     app.querySelectorAll(".sc-photos-sec img").forEach((img) => img.addEventListener("error", () => img.closest(".sc-photos-sec")?.remove(), { once: true }));
   }
   if (r.name === "foto") {

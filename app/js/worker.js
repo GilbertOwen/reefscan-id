@@ -11,7 +11,10 @@ let models = null;
 let raguThreshold = null;
 const MAX_PIXELS = 50e6;
 
-async function fetchWithProgress(url, cacheName, onProgress) {
+const hex = (buffer) => Array.from(new Uint8Array(buffer), (b) => b.toString(16).padStart(2, "0")).join("");
+
+// sha256: the hash in models.json; a fresh download that does not match is the wrong file and is not cached
+async function fetchWithProgress(url, cacheName, sha256, onProgress) {
   let cache = null;
   let response = null;
   try {
@@ -39,6 +42,10 @@ async function fetchWithProgress(url, cacheName, onProgress) {
   const bytes = new Uint8Array(loaded);
   let offset = 0;
   for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.length; }
+  if (!cached && sha256) {
+    const digest = hex(await crypto.subtle.digest("SHA-256", bytes));
+    if (digest !== sha256) throw new Error(`${url.split("/").pop()}: sha256 ${digest.slice(0, 8)} tidak sama dengan models.json (${sha256.slice(0, 8)})`);
+  }
   if (cache && !cached) {
     try { await cache.put(url, new Response(bytes, { headers: { "Content-Type": "application/octet-stream" } })); } catch { /* storage full: fine */ }
   }
@@ -57,7 +64,9 @@ async function init({ modelBase, threshold }) {
     const total = progress.reduce((a, p, i) => a + (p.total || sizes[i]), 0);
     postMessage({ type: "model-progress", loaded, total });
   };
-  const downloads = await Promise.all(files.map((file, i) => fetchWithProgress(modelBase + file.file, cacheName, (loaded, total) => {
+  // the ONNX files come from the pinned Hugging Face commit in models.json ("hub"), or from app/models/ without it
+  const base = manifest.hub || modelBase;
+  const downloads = await Promise.all(files.map((file, i) => fetchWithProgress(base + file.file, cacheName, file.sha256, (loaded, total) => {
     progress[i] = { loaded, total };
     report();
   })));
