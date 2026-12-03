@@ -98,7 +98,7 @@ Result on 2026-11-21 (onnxruntime-web 1.31.1 against onnxruntime 1.32.0, 10 phot
 
 - numpy random numbers: 202 of 202 seeds bit for bit;
 - Pillow resize: 70 images, 0 bytes differ;
-- points: 100% the same; stage 1 and final labels: 100% the same (6,000 points); largest difference 3.6e-6 (stage 1) and 5.7e-5 (stage 2 logit);
+- points: 100% the same; stage 1 and final labels: 100% the same (4,500 points: 5 shapes × 10 photos × 30 and 60 points); largest difference 3.6e-6 (stage 1) and 5.7e-5 (stage 2 logit);
 - T_live, P_bleached and category: 100 of 100 photo runs equal;
 - time: about 2.1 s per 2:1 photo in Node on the laptop (WASM, 1 thread), 1.9 s of it stage 1.
 
