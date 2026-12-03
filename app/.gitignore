@@ -1,0 +1,13 @@
+node_modules/
+# made by npm install (scripts/copy-vendor.mjs)
+vendor/
+# model files: copy them from Drive ReefScan-ID/Checkpoints/onnx (models.json stays in git)
+models/*.onnx
+# Coralscapes photos are data: rebuild with test/fetch_samples.py and scripts/make_demo_samples.py
+samples/*.png
+samples-demo/*.jpg
+test/reference/
+test/out/
+# app/data holds the small JSON files the page loads (notebook numbers, the map, the made-up demo sites),
+# not a dataset; the root rule "data/" would otherwise leave them out of every clone
+!data/

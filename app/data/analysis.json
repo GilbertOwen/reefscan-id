@@ -1,0 +1,60 @@
+{
+  "source": "notebooks/13_analysis.ipynb (results in Drive ReefScan-ID/Processed/analysis, run 2026-11-21) and notebook 10 (E4)",
+  "titik_ragu": {
+    "threshold": 0.65,
+    "score": "probability of the point's final label: stage 1 probability for substrate and other; stage 1 coral probability times the stage 2 probability for coral points",
+    "rule": "largest threshold at which flagged validation points are wrong at least 50% of the time",
+    "flagged_share": 0.1996,
+    "wrong_among_flagged": 0.5105,
+    "wrong_among_rest": 0.1695,
+    "per_photo_30_points": { "median": 4, "p90": 9, "max": 20 },
+    "excluding_them_mae_t_live": { "all_points": 10.33, "without_ragu": 10.81 }
+  },
+  "low_confidence_photo": {
+    "ragu_share_above": 0.30,
+    "why": "9 of 30 points is the 90th percentile of clean validation photos; strong haze, blue cast, blur and darkness raise the count from about 5 to 8-9 per photo"
+  },
+  "e4_test": {
+    "photos": 392,
+    "points_30": {
+      "cascade_mae_t_live": 6.43, "cascade_mae_t_live_ci": [5.64, 7.24],
+      "direct_mae_t_live": 7.15,
+      "difference_t_live": -0.72, "difference_t_live_ci": [-1.55, 0.09],
+      "cascade_mae_p_bleached": 5.16, "cascade_mae_p_bleached_ci": [3.38, 7.18],
+      "direct_mae_p_bleached": 3.70,
+      "cascade_category_agreement": 0.793, "cascade_category_agreement_ci": [0.751, 0.833],
+      "direct_category_agreement": 0.743
+    },
+    "points_60": {
+      "cascade_mae_t_live": 5.60, "cascade_mae_t_live_ci": [4.93, 6.33],
+      "direct_mae_t_live": 6.38,
+      "difference_t_live": -0.78, "difference_t_live_ci": [-1.39, -0.16],
+      "cascade_mae_p_bleached": 4.50, "cascade_mae_p_bleached_ci": [3.12, 6.03],
+      "cascade_category_agreement": 0.826, "cascade_category_agreement_ci": [0.786, 0.863],
+      "direct_category_agreement": 0.789
+    },
+    "density_60_minus_30_mae_t_live": -0.94, "density_ci": [-1.70, -0.18],
+    "cascade_bias_p_bleached": -2.95, "cascade_bias_p_bleached_ci": [-4.93, -1.11],
+    "cascade_bias_t_live": -0.51, "cascade_bias_t_live_ci": [-1.59, 0.52],
+    "category_wrong_photos": 78, "category_wrong_one_band": 77,
+    "true_bleached_points_read_correctly": { "cascade": 0.571, "direct": 0.834 },
+    "true_dead_points_called_substrate": { "cascade": 0.491, "direct": 0.437 }
+  },
+  "robustness_validation_30_points": {
+    "clean": 10.33,
+    "conditions": [
+      { "name": "Keruh 25%", "mae": 11.10, "worse": false },
+      { "name": "Keruh 50%", "mae": 14.84, "worse": true },
+      { "name": "Kebiruan ringan", "mae": 13.57, "worse": true },
+      { "name": "Kebiruan kuat", "mae": 29.54, "worse": true },
+      { "name": "Blur 2 px", "mae": 14.01, "worse": true },
+      { "name": "Blur 5 px", "mae": 16.97, "worse": true },
+      { "name": "Gelap + noise ringan", "mae": 18.56, "worse": true },
+      { "name": "Gelap + noise kuat", "mae": 19.48, "worse": true },
+      { "name": "JPEG kualitas 30", "mae": 9.82, "worse": false },
+      { "name": "JPEG kualitas 10", "mae": 11.49, "worse": false },
+      { "name": "Setengah resolusi", "mae": 10.48, "worse": false },
+      { "name": "Seperempat resolusi", "mae": 13.83, "worse": true }
+    ]
+  }
+}

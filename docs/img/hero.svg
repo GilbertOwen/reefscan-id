@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 420" width="1280" height="420" role="img" aria-label="ReefScan-ID: coral reef health from diver photos, estimated in the browser">
+  <defs>
+    <linearGradient id="sea" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#0E5C86"/><stop offset=".3" stop-color="#0A4468"/><stop offset=".65" stop-color="#072B45"/><stop offset="1" stop-color="#041826"/>
+    </linearGradient>
+    <radialGradient id="glow" cx=".78" cy="0" r=".6">
+      <stop offset="0" stop-color="#7FD8F2" stop-opacity=".45"/><stop offset=".45" stop-color="#38D3F0" stop-opacity=".12"/><stop offset=".8" stop-color="#38D3F0" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="ray" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFFFFF" stop-opacity=".10"/><stop offset="1" stop-color="#FFFFFF" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#7FECFB"/><stop offset=".55" stop-color="#2BB8DA"/><stop offset="1" stop-color="#0A6A8C"/>
+    </linearGradient>
+    <radialGradient id="glass" cx=".42" cy=".3" r=".85">
+      <stop offset="0" stop-color="#0F6A95"/><stop offset=".6" stop-color="#083350"/><stop offset="1" stop-color="#041826"/>
+    </radialGradient>
+    <linearGradient id="sweep" x1="1040" y1="210" x2="1140" y2="290" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#38D3F0" stop-opacity=".55"/><stop offset="1" stop-color="#38D3F0" stop-opacity="0"/>
+    </linearGradient>
+    <linearGradient id="sweepS" x1="32" y1="32" x2="50" y2="44" gradientUnits="userSpaceOnUse">
+      <stop offset="0" stop-color="#38D3F0" stop-opacity=".9"/><stop offset="1" stop-color="#38D3F0" stop-opacity=".12"/>
+    </linearGradient>
+    <linearGradient id="sand" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#CDBB8A" stop-opacity=".55"/><stop offset="1" stop-color="#8C7B52" stop-opacity=".55"/>
+    </linearGradient>
+    <clipPath id="card"><rect width="1280" height="420" rx="20"/></clipPath>
+    <clipPath id="port"><circle cx="1040" cy="210" r="118"/></clipPath>
+  </defs>
+
+  <g clip-path="url(#card)">
+    <rect width="1280" height="420" fill="url(#sea)"/>
+    <rect width="1280" height="420" fill="url(#glow)"/>
+    <path d="M860 0h70L760 420h-60z" fill="url(#ray)"/>
+    <path d="M1010 0h40L930 420h-36z" fill="url(#ray)"/>
+    <path d="M1160 0h60L1110 420h-50z" fill="url(#ray)"/>
+    <g fill="#BDEFFA" fill-opacity=".35">
+      <circle cx="820" cy="96" r="3"/><circle cx="836" cy="70" r="2"/><circle cx="812" cy="48" r="2.5"/>
+      <circle cx="1230" cy="330" r="3"/><circle cx="1244" cy="300" r="2"/><circle cx="760" cy="300" r="2"/>
+    </g>
+    <path d="M0 372c90-30 160-12 240-28s150-46 240-22 150 40 250 18 200-50 300-28 170 40 250 30v78H0z" fill="#052033" fill-opacity=".85"/>
+    <path d="M0 400c120-18 220-2 330-14s200-30 330-10 230 22 360 6 180-12 260 0v38H0z" fill="#03131F"/>
+  </g>
+
+  <!-- logo, concept C: a porthole with a sonar sweep -->
+  <g transform="translate(72 64)">
+    <circle cx="32" cy="32" r="30" fill="url(#ring)"/>
+    <circle cx="32" cy="32" r="22" fill="url(#glass)"/>
+    <circle cx="32" cy="32" r="12" fill="none" stroke="#38D3F0" stroke-opacity=".35" stroke-width="1.6"/>
+    <path d="M32 32H54A22 22 0 0 1 43 51.05z" fill="url(#sweepS)"/>
+    <circle cx="32" cy="32" r="3" fill="#7FECFB"/>
+  </g>
+  <text x="152" y="108" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="36" font-weight="800" fill="#FFFFFF" textLength="164" lengthAdjust="spacingAndGlyphs">ReefScan</text>
+  <rect x="326" y="80" width="40" height="28" rx="6" fill="#38D3F0"/>
+  <text x="346" y="100" text-anchor="middle" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" font-weight="800" letter-spacing="1.2" fill="#062236">ID</text>
+
+  <text font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-weight="800" fill="#FFFFFF" font-size="52">
+    <tspan x="72" y="206">Coral reef health</tspan>
+    <tspan x="72" y="266">from diver photos</tspan>
+  </text>
+  <text font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="19" fill="#CFEAF5">
+    <tspan x="72" y="312">Finds the coral in each photo, labels points as healthy, bleached or dead,</tspan>
+    <tspan x="72" y="338">and runs both models in the browser, so photos never leave the device.</tspan>
+  </text>
+  <text x="72" y="384" font-family="'Segoe UI', 'Helvetica Neue', Helvetica, Arial, sans-serif" font-size="15" fill="#8FC3D6">COMP6826001 Deep Learning · BINUS University · 2026</text>
+
+  <!-- the big porthole: a reef seen through the glass, with the app's point markers -->
+  <circle cx="1040" cy="210" r="150" fill="url(#ring)"/>
+  <circle cx="1040" cy="210" r="150" fill="none" stroke="#041826" stroke-opacity=".25" stroke-width="2"/>
+  <circle cx="1040" cy="210" r="118" fill="url(#glass)"/>
+  <g clip-path="url(#port)">
+    <path d="M900 262c40-22 90-30 140-18s100 6 160-14v110H900z" fill="url(#sand)"/>
+    <g fill="#2BB8DA" fill-opacity=".28">
+      <circle cx="975" cy="232" r="30"/><circle cx="1000" cy="214" r="24"/><circle cx="952" cy="214" r="18"/>
+      <circle cx="1100" cy="226" r="28"/><circle cx="1124" cy="206" r="20"/><circle cx="1074" cy="210" r="16"/>
+    </g>
+    <g fill="#E8F6FA" fill-opacity=".38"><circle cx="1050" cy="196" r="20"/><circle cx="1036" cy="182" r="14"/></g>
+    <path d="M1040 210H1158A118 118 0 0 1 1100 312z" fill="url(#sweep)"/>
+  </g>
+  <circle cx="1040" cy="210" r="64" fill="none" stroke="#38D3F0" stroke-opacity=".35" stroke-width="2"/>
+  <circle cx="1040" cy="210" r="96" fill="none" stroke="#38D3F0" stroke-opacity=".16" stroke-width="1.5"/>
+
+  <g stroke="#FFFFFF" stroke-width="2.2" stroke-linejoin="round">
+    <circle cx="1040" cy="150" r="7.5" fill="#009E73"/>
+    <circle cx="1098" cy="160" r="7.5" fill="#009E73"/>
+    <circle cx="1070" cy="206" r="7.5" fill="#009E73"/>
+    <circle cx="966" cy="196" r="7.5" fill="#009E73"/>
+    <path d="M1010 192l8.5 14h-17z" fill="#C27C00"/>
+    <path d="M1040 238l8.5 14h-17z" fill="#C27C00"/>
+    <rect x="975" y="146" width="13" height="13" rx="2" fill="#CDBB8A"/>
+    <rect x="976" y="244" width="13" height="13" rx="2" fill="#CDBB8A"/>
+    <rect x="1094" y="246" width="13" height="13" rx="2" fill="#CDBB8A"/>
+    <rect x="1004" y="282" width="13" height="13" rx="2" fill="#CDBB8A"/>
+  </g>
+  <g stroke-linecap="round">
+    <path d="M1118 202l14 14M1132 202l-14 14" stroke="#FFFFFF" stroke-width="6"/>
+    <path d="M1118 202l14 14M1132 202l-14 14" stroke="#6250D6" stroke-width="3.2"/>
+    <path d="M1066 282l14 14M1080 282l-14 14" stroke="#FFFFFF" stroke-width="6"/>
+    <path d="M1066 282l14 14M1080 282l-14 14" stroke="#6250D6" stroke-width="3.2"/>
+  </g>
+  <circle cx="1040" cy="210" r="4" fill="#7FECFB"/>
+</svg>
