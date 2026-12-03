@@ -555,7 +555,7 @@ span.mpin { cursor: inherit; pointer-events: none; }
 .ml-sw { width: 16px; height: 16px; border-radius: 999px; border: 2px solid var(--ink); }
 .ml-demo { border-style: dashed; background: #fff; }
 .ml-now { background: #fff; box-shadow: 0 0 0 2px #fff, 0 0 0 4px var(--aqua); }
-.map-cap { font-size: 12px; line-height: 18px; color: var(--faint); margin-top: 10px; }
+.map-cap { font-size: 12px; line-height: 18px; color: var(--muted); margin-top: 10px; }
 .map-notes { display: grid; gap: 12px; margin-top: 24px; }
 .mapbox-pick { cursor: crosshair; margin-top: 10px; }
 .mapbox-mini { margin-top: 10px; }

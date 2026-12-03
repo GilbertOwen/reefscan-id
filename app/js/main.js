@@ -410,7 +410,7 @@ function topbar(step) {
   }).join("");
   return `<header class="topbar"><a class="brand" href="#/">${markC({ size: 34 })}${wordmark()}</a>
     <nav class="stepper" aria-label="Langkah">${step >= 0 ? items : ""}</nav>
-    <div class="tb-right"><a class="tlink" href="#/peta">${icon("map", "#0A6A8C", 18)}<span class="tl-text">Peta</span></a><a class="tlink" href="#/tentang">${icon("book", "#0A6A8C", 18)}<span class="tl-text">Tentang &amp; batasan</span></a></div></header>
+    <div class="tb-right"><a class="tlink" href="#/peta" aria-label="Peta">${icon("map", "#0A6A8C", 18)}<span class="tl-text">Peta</span></a><a class="tlink" href="#/tentang" aria-label="Tentang dan batasan">${icon("book", "#0A6A8C", 18)}<span class="tl-text">Tentang &amp; batasan</span></a></div></header>
     <div class="brandline"></div>`;
 }
 
@@ -644,7 +644,7 @@ function locationField() {
   const picker = loc.mode === "map"
     ? `${mapFigure(mapGeo, { view, labels: false, pickId: "map-pick", extraClass: "mapbox-pick",
         pins: Number.isFinite(loc.lat) ? [{ id: "pick", lat: loc.lat, lon: loc.lon, current: true, label: "Lokasi yang dipilih" }] : [] })}
-      <div class="pick-bar"><span class="help">${zoomed ? "Klik titik selam untuk menaruh pin." : "Klik daerahnya untuk memperbesar."}</span>
+      <div class="pick-bar"><span class="help">${zoomed ? "Klik titik selam untuk menaruh pin." : "Klik daerahnya untuk memperbesar."} Tanpa mouse? Ketik lintang dan bujur di bawah.</span>
         ${zoomed ? `<button class="btn btn-text btn-sm" data-action="pick-zoom-out">${icon("zoomOut", "#0A6A8C", 16)}Perkecil</button>` : ""}</div>` : "";
   const manual = loc.mode === "manual" || loc.mode === "map"
     ? `${picker}<div class="loc-grid"><input id="loc-lat" class="input" inputmode="decimal" placeholder="Lintang" aria-label="Lintang" value="${esc(state.session.location.lat)}" data-loc="lat">
@@ -1049,7 +1049,7 @@ function viewPhoto(arg) {
     if (label === 4 && !ui.showOther) return "";
     const ragu = p.ragu && photo.corrections[i] === undefined;
     const name = CLASS[LABEL_KEYS[label]].name;
-    return `<button class="pt${label === 4 ? " pt-other" : ""}" style="left:${(p.x / W) * 100}%;top:${(p.y / H) * 100}%" data-action="point" data-index="${i}" aria-pressed="${sel === i}"
+    return `<button id="pt-${i}" class="pt${label === 4 ? " pt-other" : ""}" style="left:${(p.x / W) * 100}%;top:${(p.y / H) * 100}%" data-action="point" data-index="${i}" aria-pressed="${sel === i}"
       aria-label="Titik ${i + 1}: ${name}${ragu ? ", ragu" : ""}${photo.corrections[i] !== undefined ? ", dikoreksi" : ""}">${marker(label, { size: 24, ragu })}</button>`;
   }).join("");
   const legend = ["healthy", "bleached", "dead", "substrate"].map((k, i) => `<span>${marker(k, { size: 18 })}${CLASS[k].name} ${n.counts[i]}</span>`).join("")
