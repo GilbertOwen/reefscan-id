@@ -22,7 +22,7 @@ The app runs the frozen E4 cascade in the browser with `onnxruntime-web`. Photos
 | `js/logo.js` | Logo: concept C, a submarine porthole without bolts with a sonar sweep finding a point on the reef (chosen by the team designer); concepts A and B on `#/logo` |
 | `vendor/` | `onnxruntime-web` 1.31.1 browser files, copied by `npm install` (not in git) |
 | `fonts/` | Inter and Plus Jakarta Sans, variable, latin subset (OFL-1.1) |
-| `coi-sw.js` | Service worker that adds cross-origin isolation, so the models can use several threads on GitHub Pages |
+| `coi-sw.js` | Service worker that adds cross-origin isolation, so the models can use several threads on GitHub Pages, and keeps the app files for offline use |
 | `js/engine.js` | The cascade per photo and the session summary: working photo 1024 px high, stage 1 at 512 px high, E4 points, stage 1 read at the points, 128 px patches, stage 2, T_live, P_bleached, KepMenLH |
 | `js/pil-resize.js` | Pillow's `resize(..., Image.BILINEAR)` ported from `libImaging/Resample.c`, so the browser gets the notebooks' pixels |
 | `js/numpy-random.js` | numpy's `default_rng(seed).random()` (SeedSequence + PCG64), so the app places the E4 points |
@@ -57,6 +57,7 @@ Checked in the browser on 2026-11-21 with the 10 sample photos, 60 points: the s
 ## Speed and weight (checked 2026-11-21)
 
 - `coi-sw.js` adds the cross-origin isolation headers (COOP/COEP) through a service worker, because GitHub Pages cannot set headers. The page then has SharedArrayBuffer and onnxruntime-web uses up to 4 threads. In Chrome on the 6-core laptop: 10 sample photos in 7.1 s (0.6 to 0.9 s per photo) instead of 24 s, with the same 600 labels as the Python reference.
+- `coi-sw.js` also keeps every same-origin file it serves in the cache `reefscan-shell-v1` (plus the home page images at install). It always tries the network first and uses the cache only when the fetch fails, so after one online visit the app opens and analyses photos without internet; the models come from the separate model cache of `js/worker.js`. Checked 2026-12-03 in Chrome by stopping the local server: reload, home page images and a 10-photo demo run worked. Change `SHELL_CACHE` to drop the old copies.
 - First visit to Sesi baru downloads the models from Hugging Face (31 MB, checked by sha256, then kept in the Cache API) and the onnxruntime wasm (14.8 MB, cached by the browser). The Beranda video is 2.3 MB. The demo photos (3.4 MB, also from Hugging Face) load only on "Coba dengan foto contoh" and on the Peta site cards. Hugging Face sends CORS headers on both hops (huggingface.co and its CDN), which COEP `require-corp` needs; the demo `<img>` tags use `crossorigin="anonymous"` for the same reason.
 - Scrolling: lists show 320 px JPEG thumbnails made once per photo (not the full photo); the hero video pauses when it is off screen; no `backdrop-filter`; lighter shadows; `content-visibility` on the Beranda sections.
 
@@ -98,7 +99,7 @@ Result on 2026-11-21 (onnxruntime-web 1.31.1 against onnxruntime 1.32.0, 10 phot
 
 - numpy random numbers: 202 of 202 seeds bit for bit;
 - Pillow resize: 70 images, 0 bytes differ;
-- points: 100% the same; stage 1 and final labels: 100% the same (6,000 points); largest difference 3.6e-6 (stage 1) and 5.7e-5 (stage 2 logit);
+- points: 100% the same; stage 1 and final labels: 100% the same (4,500 points: 5 shapes × 10 photos × 30 and 60 points); largest difference 3.6e-6 (stage 1) and 5.7e-5 (stage 2 logit);
 - T_live, P_bleached and category: 100 of 100 photo runs equal;
 - time: about 2.1 s per 2:1 photo in Node on the laptop (WASM, 1 thread), 1.9 s of it stage 1.
 
