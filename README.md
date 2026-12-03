@@ -287,11 +287,11 @@ ReefScan-ID is not affiliated with NOAA.
 
 COMP6826001 Deep Learning, BINUS University.
 
-| Name | NIM | GitHub |
-|---|---|---|
-| Gilbert Owen | 2802432220 | [@GilbertOwen](https://github.com/GilbertOwen) |
-| Bambang Aranaya Saputra | 2802388831 | [@Bambang-Saputra](https://github.com/Bambang-Saputra) |
-| Yovan Winardo | 2802471101 | [@K4van](https://github.com/K4van) |
+| Name | GitHub |
+|---|---|
+| Gilbert Owen | [@GilbertOwen](https://github.com/GilbertOwen) |
+| Bambang Aranaya Saputra | [@Bambang-Saputra](https://github.com/Bambang-Saputra) |
+| Yovan Winardo | [@K4van](https://github.com/K4van) |
 
 ---
 
