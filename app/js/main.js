@@ -1288,11 +1288,20 @@ async function loadPreviousCsv(file) {
       file: file.name, name: summaryRow[col("nama_sesi")] || "", date: summaryRow[col("tanggal")] || "",
       tLive: number(summaryRow[col("tutupan_hidup_pct")]), pBleached: number(summaryRow[col("bleaching_pct")]),
       category: summaryRow[col("kategori")] || null, photos: counted.length, points: summaryRow[col("titik_per_foto")] || "",
+      lat: number(summaryRow[col("lat")]), lon: number(summaryRow[col("lon")]),
     };
   } catch {
     state.compare = { error: `${file.name} bukan file “CSV per foto” dari ReefScan-ID. Pakai file yang namanya berakhiran _per_foto.csv.` };
   }
   refresh();
+}
+
+// Placeholder for the group to decide: sessions further apart than this are treated as different sites
+const SAME_SITE_KM = 1;
+function distanceKm(lat1, lon1, lat2, lon2) {
+  const rad = Math.PI / 180;
+  const a = Math.sin(((lat2 - lat1) * rad) / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lon2 - lon1) * rad) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(a));
 }
 
 function compareCard(sum) {
@@ -1312,8 +1321,17 @@ function compareCard(sum) {
   const verdict = !Number.isFinite(dT) ? "" : Math.abs(dT) < mae
     ? `Tutupan karang hidup berubah ${dec(Math.abs(dT))} poin, masih di dalam kesalahan model (±${dec(mae)} poin per foto). Belum bisa disebut berubah.`
     : `Tutupan karang hidup ${dT > 0 ? "naik" : "turun"} ${dec(Math.abs(dT))} poin, lebih besar dari kesalahan model (±${dec(mae)} poin per foto). Perlu dicek di lapangan.`;
+  const here = sessionLocation();
+  const km = Number.isFinite(prev.lat) && Number.isFinite(prev.lon) && Number.isFinite(here.lat) && Number.isFinite(here.lon)
+    ? distanceKm(prev.lat, prev.lon, here.lat, here.lon) : NaN;
+  const place = !Number.isFinite(km)
+    ? alertBox("info", "Lokasi tidak bisa dicek.", "Salah satu sesi tidak punya koordinat. Pastikan keduanya dari lokasi yang sama.")
+    : km > SAME_SITE_KM
+      ? alertBox("warn", `Lokasinya berbeda, sekitar ${dec(km, km < 10 ? 1 : 0)} km.`, "Perbandingan hanya bermakna untuk lokasi yang sama.")
+      : "";
   return `<div class="card"><h2 class="h3">Bandingkan dengan sesi lama</h2>
     <div class="help" style="margin-top:4px">${esc(prev.name || prev.file)} · ${esc(formatDate(prev.date))} · ${prev.photos} foto</div>
+    ${place ? `<div style="margin-top:10px">${place}</div>` : ""}
     <div class="cmp-row cmp-h"><span></span><span>Dulu</span><span>Sekarang</span><span>Selisih</span></div>
     ${row("Karang hidup", prev.tLive, sum.tLive, pctLive)}${row("Memutih", prev.pBleached, sum.pBleached)}
     <div class="cmp-row"><span>Kategori</span><span>${badge(prev.category)}</span><span>${badge(sum.category)}</span><span></span></div>
