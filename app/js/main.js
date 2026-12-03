@@ -3,7 +3,7 @@
 import { icon, marker, CLASS, LABEL_KEYS } from "./icons.js";
 import { markA, markB, markC, wordmark } from "./logo.js";
 import { catOf, pct, pctLive, num, dec, esc, badge, catScale, nearEdge, waffle, composition, camImage } from "./charts.js";
-import { healthNumbers, kepmenlhCategory } from "./engine.js";
+import { healthNumbers, kepmenlhCategory, workingSize, PROTOCOL } from "./engine.js";
 import { readExif, formatCoord, osmLink } from "./exif.js";
 import { mapFigure, mapLegend, fullView, zoomView, inBounds, fromClick } from "./map.js";
 
@@ -12,6 +12,8 @@ const app = $("#app");
 const MAX_PHOTOS = 50;
 const MIN_LIVE_FOR_P = 5;
 const LOW_RES_HEIGHT = 512;
+// Placeholder for the group to decide: after scaling to 1024 px high, a photo needs room for the 128 px border on both sides plus one patch
+const MIN_WORKING_WIDTH = 2 * PROTOCOL.margin + PROTOCOL.patch;
 
 let analysis = null;
 const ESTIMATE_NOTE = "Hasilnya estimasi dari foto, bukan survei resmi.";
@@ -206,7 +208,10 @@ function addFiles(files, { sample = null } = {}) {
       photo.width = img.naturalWidth;
       photo.height = img.naturalHeight;
       photo.lowRes = img.naturalHeight < LOW_RES_HEIGHT;
-      if (photo.status === "checking") photo.status = "ready";
+      if (workingSize(img.naturalWidth, img.naturalHeight).width < MIN_WORKING_WIDTH) {
+        photo.status = "error";
+        photo.error = "Foto terlalu sempit untuk diambil titiknya. Pakai foto yang lebarnya minimal sekitar 3/8 dari tingginya.";
+      } else if (photo.status === "checking") photo.status = "ready";
       queueThumb(photo);
       scheduleRefresh();
     };
