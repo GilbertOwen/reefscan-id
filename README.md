@@ -3,7 +3,7 @@
 </p>
 
 <p align="center">
-  Live app: <i>coming soon</i>
+  Live app: <a href="https://gilbertowen.github.io/reefscan-id/"><b>gilbertowen.github.io/reefscan-id</b></a>
   &nbsp;·&nbsp; <a href="https://huggingface.co/ReefScanID/reefscan-id-models"><b>Models on Hugging Face</b></a>
   &nbsp;·&nbsp; SegFormer-B0 &nbsp;·&nbsp; EfficientNet-B0 &nbsp;·&nbsp; onnxruntime-web
 </p>
@@ -51,7 +51,7 @@ The unit is one dive session: all photos of one dive at one site are analysed to
 
 ## Try the app
 
-The app is not deployed yet. It runs locally with two commands (see [Run locally](#run-locally)); **Coba dengan foto contoh** on the upload screen analyses 10 Coralscapes validation photos, 4 of them with bleaching. The interface is in Indonesian.
+The app is live at https://gilbertowen.github.io/reefscan-id/ (GitHub Pages, deployed from `main` by `.github/workflows/pages.yml`). It also runs locally with two commands (see [Run locally](#run-locally)); **Coba dengan foto contoh** on the upload screen analyses 10 Coralscapes validation photos, 4 of them with bleaching. The interface is in Indonesian.
 
 <table>
   <tr>
@@ -210,7 +210,7 @@ Notebooks 11 to 13 (aspect ratio check, ONNX parity, analysis) are on the team D
 | Training and evaluation | PyTorch, Hugging Face `transformers` (SegFormer), `torchvision` (EfficientNet-B0), in Colab notebooks | Google Colab, shared Google Drive for data and checkpoints |
 | Export | `tools/export_onnx.py`: both models to ONNX, 31 MB in all | Local |
 | Model hosting | [ReefScanID/reefscan-id-models](https://huggingface.co/ReefScanID/reefscan-id-models): the two ONNX files and the 10 demo JPEGs | Hugging Face, one pinned commit |
-| App | Plain JavaScript (no framework), onnxruntime-web (WASM, up to 4 threads), a web worker, the Cache API | Static host, deploy not set up yet |
+| App | Plain JavaScript (no framework), onnxruntime-web (WASM, up to 4 threads), a web worker, the Cache API | GitHub Pages, deployed from `main` by a GitHub Actions workflow |
 
 - **Photos never leave the device.** The worker reads each photo from the file the page passes in.
 - **The app loads the models from one pinned Hugging Face commit**, never `main`, and checks each download against the sha256 in `app/models/models.json` before caching it.
