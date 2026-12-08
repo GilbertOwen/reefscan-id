@@ -10,6 +10,12 @@ export const CATS = [
 export const catOf = (name) => CATS.find((c) => c.name === name) || CATS[0];
 
 export const pct = (v, digits = 0) => (Number.isFinite(v) ? v.toLocaleString("id-ID", { maximumFractionDigits: digits, minimumFractionDigits: digits }) + "%" : "—");
+// Live cover beside a KepMenLH band: rounding must not move the shown number into the next band (24,9 not 25)
+const bandIndex = (v) => (v < 25 ? 0 : v < 50 ? 1 : v < 75 ? 2 : 3);
+export const pctLive = (v) => {
+  if (!Number.isFinite(v) || bandIndex(Math.round(v)) === bandIndex(v)) return pct(v);
+  return pct(Math.floor(v * 10) / 10, 1);
+};
 export const num = (v) => v.toLocaleString("id-ID");
 // fixed decimals with the Indonesian comma and a true minus sign
 export const dec = (v, d = 1) => (v < 0 ? "−" : "") + Math.abs(v).toLocaleString("id-ID", { minimumFractionDigits: d, maximumFractionDigits: d });

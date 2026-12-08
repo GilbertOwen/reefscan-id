@@ -2,8 +2,8 @@
 // The models run in js/worker.js; every number shown comes from that run or from data/analysis.json (notebook 13).
 import { icon, marker, CLASS, LABEL_KEYS } from "./icons.js";
 import { markA, markB, markC, wordmark } from "./logo.js";
-import { catOf, pct, num, dec, esc, badge, catScale, nearEdge, waffle, composition, camImage } from "./charts.js";
-import { healthNumbers, kepmenlhCategory } from "./engine.js";
+import { catOf, pct, pctLive, num, dec, esc, badge, catScale, nearEdge, waffle, composition, camImage } from "./charts.js";
+import { healthNumbers, kepmenlhCategory, workingSize, PROTOCOL } from "./engine.js";
 import { readExif, formatCoord, osmLink } from "./exif.js";
 import { mapFigure, mapLegend, fullView, zoomView, inBounds, fromClick } from "./map.js";
 
@@ -12,8 +12,11 @@ const app = $("#app");
 const MAX_PHOTOS = 50;
 const MIN_LIVE_FOR_P = 5;
 const LOW_RES_HEIGHT = 512;
+// Placeholder for the group to decide: after scaling to 1024 px high, a photo needs room for the 128 px border on both sides plus one patch
+const MIN_WORKING_WIDTH = 2 * PROTOCOL.margin + PROTOCOL.patch;
 
 let analysis = null;
+const ESTIMATE_NOTE = "Hasilnya estimasi dari foto, bukan survei resmi.";
 let modelsInfo = null;
 let samples = null;
 let hero = null;
@@ -146,6 +149,12 @@ function photoNumbers(photo) {
 }
 
 const lowConfidence = (n) => n.raguShare > analysis.low_confidence_photo.ragu_share_above;
+// "60 titik", or the mix when photos of one session were analysed with different point settings
+function pointsText(sum, fallback) {
+  const grids = Object.keys(sum.grids).map(Number).sort((a, b) => a - b);
+  if (grids.length <= 1) return `${grids[0] ?? fallback} titik`;
+  return "campuran: " + grids.map((g) => `${sum.grids[g]} foto ${g} titik`).join(", ");
+}
 
 function summary() {
   const photos = state.session.photos;
@@ -171,6 +180,7 @@ function summary() {
     ragu: rows.reduce((a, r) => a + r.n.ragu, 0),
     lowConf: rows.filter((r) => lowConfidence(r.n)),
     corrected: rows.reduce((a, r) => a + r.n.corrected, 0),
+    grids: rows.reduce((a, r) => ({ ...a, [r.photo.result.grid]: (a[r.photo.result.grid] || 0) + 1 }), {}),
   };
 }
 
@@ -205,7 +215,10 @@ function addFiles(files, { sample = null } = {}) {
       photo.width = img.naturalWidth;
       photo.height = img.naturalHeight;
       photo.lowRes = img.naturalHeight < LOW_RES_HEIGHT;
-      if (photo.status === "checking") photo.status = "ready";
+      if (workingSize(img.naturalWidth, img.naturalHeight).width < MIN_WORKING_WIDTH) {
+        photo.status = "error";
+        photo.error = "Foto terlalu sempit untuk diambil titiknya. Pakai foto yang lebarnya minimal sekitar 3/8 dari tingginya.";
+      } else if (photo.status === "checking") photo.status = "ready";
       queueThumb(photo);
       scheduleRefresh();
     };
@@ -409,7 +422,7 @@ function topbar(step) {
   }).join("");
   return `<header class="topbar"><a class="brand" href="#/">${markC({ size: 34 })}${wordmark()}</a>
     <nav class="stepper" aria-label="Langkah">${step >= 0 ? items : ""}</nav>
-    <div class="tb-right"><a class="tlink" href="#/peta">${icon("map", "#0A6A8C", 18)}<span class="tl-text">Peta</span></a><a class="tlink" href="#/tentang">${icon("book", "#0A6A8C", 18)}<span class="tl-text">Tentang &amp; batasan</span></a></div></header>
+    <div class="tb-right"><a class="tlink" href="#/peta" aria-label="Peta">${icon("map", "#0A6A8C", 18)}<span class="tl-text">Peta</span></a><a class="tlink" href="#/tentang" aria-label="Tentang dan batasan">${icon("book", "#0A6A8C", 18)}<span class="tl-text">Tentang &amp; batasan</span></a></div></header>
     <div class="brandline"></div>`;
 }
 
@@ -496,7 +509,7 @@ function viewHome() {
         <figcaption><span class="how-n">2</span><div><b>Cari bagian karang</b><span><i class="sw" style="background:#38D3F0"></i>karang <i class="sw" style="background:#CDBB8A"></i>substrat <i class="sw" style="background:#0B3550"></i>tidak dihitung</span></div></figcaption></figure>
       <figure class="how"><div class="how-img"><img src="${hero.image}" alt="Titik pemeriksaan di atas foto" loading="lazy">${marks}</div>
         <figcaption><span class="how-n">3</span><div><b>Periksa titik</b><span>Setiap titik di atas karang dicek: sehat, bleaching, atau mati.</span></div></figcaption></figure>
-      <figure class="how how-result"><div class="how-img how-num"><div class="hn-big">${pct(hero.t_live)}</div>${badge(hero.category)}${iconArray(hero.t_live)}<div class="help">Sekitar ${Math.round(hero.t_live / 10)} dari 10 titik dasar adalah karang hidup</div></div>
+      <figure class="how how-result"><div class="how-img how-num"><div class="hn-big">${pctLive(hero.t_live)}</div>${badge(hero.category)}${iconArray(hero.t_live)}<div class="help">Sekitar ${Math.round(hero.t_live / 10)} dari 10 titik dasar adalah karang hidup</div></div>
         <figcaption><span class="how-n">4</span><div><b>Baca hasilnya</b><span>Rata-rata semua foto jadi kondisi lokasi.</span></div></figcaption></figure>
     </div>
   </section>
@@ -534,7 +547,7 @@ function viewHome() {
       </div>
       <a class="hmap" href="#/peta" aria-label="Buka peta">${mapFigure(mapGeo, { labels: false, extraClass: "mapbox-home", pins: mapDemo.sites.map((site) => {
         const last = [...site.visits].sort((a, b) => a.date.localeCompare(b.date)).pop();
-        return { id: site.id, lat: site.lat, lon: site.lon, value: last.t_live, category: kepmenlhCategory(last.t_live), demo: true, label: `${site.name}: ${pct(last.t_live)} karang hidup (contoh fiktif)` };
+        return { id: site.id, lat: site.lat, lon: site.lon, value: last.t_live, category: kepmenlhCategory(last.t_live), demo: true, label: `${site.name}: ${pctLive(last.t_live)} karang hidup (contoh fiktif)` };
       }) })}${mapLegend({ demo: true })}</a>
     </div>
   </section>
@@ -643,7 +656,7 @@ function locationField() {
   const picker = loc.mode === "map"
     ? `${mapFigure(mapGeo, { view, labels: false, pickId: "map-pick", extraClass: "mapbox-pick",
         pins: Number.isFinite(loc.lat) ? [{ id: "pick", lat: loc.lat, lon: loc.lon, current: true, label: "Lokasi yang dipilih" }] : [] })}
-      <div class="pick-bar"><span class="help">${zoomed ? "Klik titik selam untuk menaruh pin." : "Klik daerahnya untuk memperbesar."}</span>
+      <div class="pick-bar"><span class="help">${zoomed ? "Klik titik selam untuk menaruh pin." : "Klik daerahnya untuk memperbesar."} Tanpa mouse? Ketik lintang dan bujur di bawah.</span>
         ${zoomed ? `<button class="btn btn-text btn-sm" data-action="pick-zoom-out">${icon("zoomOut", "#0A6A8C", 16)}Perkecil</button>` : ""}</div>` : "";
   const manual = loc.mode === "manual" || loc.mode === "map"
     ? `${picker}<div class="loc-grid"><input id="loc-lat" class="input" inputmode="decimal" placeholder="Lintang" aria-label="Lintang" value="${esc(state.session.location.lat)}" data-loc="lat">
@@ -681,7 +694,7 @@ function viewProcess() {
   }).join("");
   const rows = photos.map((p) => {
     let c;
-    if (p.status === "done") c = chip(`Selesai · ${pct(photoNumbers(p).tLive)} karang hidup`, "ok", "check");
+    if (p.status === "done") c = chip(`Selesai · ${pctLive(photoNumbers(p).tLive)} karang hidup`, "ok", "check");
     else if (p.status === "skipped") c = chip("Dilewati · dasar laut tidak terlihat", "err", "x");
     else if (p.status === "error") c = chip("Tidak bisa dibaca", "err", "x");
     else if (p.status === "running") c = chip(STAGES[Math.min(4, stageIndex(p.stage))][1], "info", "spinner", true);
@@ -710,8 +723,8 @@ function viewProcess() {
       <div class="col-main"><div class="card card-flush"><div class="list-h">Foto dalam sesi ini</div>${rows}</div></div>
       <aside class="col-side">
         <div class="card kpi-dark"><h2 class="h3">Hasil sementara</h2>
-          <div class="kpi-s">${pct(interim)}</div><div class="kpi-f">Rata-rata tutupan karang hidup dari ${doneNow.length} foto</div>
-          ${catScale(interim, { dark: true })}<div class="help" style="margin-top:12px">Angka bisa berubah sampai semua foto selesai.</div></div>
+          <div class="kpi-s">${pctLive(interim)}</div><div class="kpi-f">Rata-rata tutupan karang hidup dari ${doneNow.length} foto</div>
+          ${catScale(interim, { dark: true })}<div class="help" style="margin-top:12px">Angka bisa berubah sampai semua foto selesai. ${ESTIMATE_NOTE}</div></div>
         <div class="note-inline">${icon("lock", "#0A5470", 18)}<span>Foto diproses di perangkat Anda dan tidak diunggah ke server.</span></div>
         ${run.finished ? "" : alertBox("warn", "Biarkan tab ini terbuka.", "Menutup atau memuat ulang halaman menghentikan analisis, dan hasil yang sudah selesai ikut hilang.")}
       </aside>
@@ -747,7 +760,7 @@ function viewSummary() {
     const notes = [p.excluded ? chip("Dikecualikan", "neutral", "x") : "", lowConfidence(n) ? chip("Keyakinan rendah", "warn", "alert") : n.ragu ? chip(`${n.ragu} titik ragu`, "neutral") : "",
       p.lowRes ? chip("Resolusi rendah", "warn", "alert") : "", n.corrected ? chip(`${n.corrected} dikoreksi`, "info", "edit") : ""].join(" ");
     return `<tr class="clickable" data-action="open-photo" data-id="${p.id}"><td><div class="tf">${thumbImg(p)}<span>${esc(p.name)}</span></div></td>
-      <td class="n">${pct(n.tLive)}</td><td class="n hide-sm">${n.live >= MIN_LIVE_FOR_P ? pct(n.pBleached) : "—"}</td><td class="n hide-sm">${n.seabed}</td><td>${notes || "—"}</td>
+      <td class="n">${pctLive(n.tLive)}</td><td class="n hide-sm">${n.live >= MIN_LIVE_FOR_P ? pct(n.pBleached) : "—"}</td><td class="n hide-sm">${n.seabed}</td><td>${notes || "—"}</td>
       <td><a class="tlink" href="#/foto/${p.id}">Lihat ${icon("chevR", "#0A6A8C", 16)}</a></td></tr>`;
   }).join("");
   const filterBtn = (key, label) => `<button class="fchip" data-action="filter" data-value="${key}" aria-pressed="${filter === key}">${label} (${lists[key].length})</button>`;
@@ -761,14 +774,15 @@ function viewSummary() {
     lowConfCount ? rel("warn", `${lowConfCount} foto keyakinan rendah`, "Lebih dari 30% titiknya ragu, biasanya karena keruh, gelap, atau kebiruan. Periksa, lalu kecualikan kalau perlu.") : rel("ok", "Tidak ada foto berkeyakinan rendah", "Semua foto di bawah batas 30% titik ragu."),
     rel("warn", "Belum diuji di perairan Indonesia", "Model dilatih dengan foto Laut Merah dan Hawaii."),
     rel("warn", "Bleaching cenderung terbaca lebih rendah", `Di data uji, rata-rata ${dec(-analysis.e4_test.cascade_bias_p_bleached)} poin lebih rendah dari kenyataan. Anggap angkanya batas bawah.`),
+    Object.keys(sum.grids).length > 1 ? rel("warn", "Jumlah titik per foto tidak sama", `Sesi ini ${pointsText(sum, s.points)}. Rata-rata sesi menggabungkan keduanya.`) : "",
     sum.skipped + sum.failed ? rel("ok", "Foto yang dilewati tidak dihitung", `${sum.skipped + sum.failed} foto tanpa dasar laut atau tidak bisa dibaca.`) : "",
     sum.excluded ? rel("ok", `${sum.excluded} foto dikecualikan`, "Tidak masuk rata-rata sesi.") : "",
     sum.corrected ? rel("ok", `${sum.corrected} titik dikoreksi manual`, "Ikut dihitung dengan label baru, dan ditandai di CSV.") : "",
   ].join("");
   const story = Number.isFinite(t)
-    ? `Di sesi ini, sekitar <b>${Math.round(t / 10)} dari 10 titik dasar</b> berupa karang hidup (${pct(t)}). Itu masuk kategori <b>${esc(sum.category)}</b> menurut KepMenLH No. 4/2001.
+    ? `Di sesi ini, sekitar <b>${Math.round(t / 10)} dari 10 titik dasar</b> berupa karang hidup (${pctLive(t)}). Itu masuk kategori <b>${esc(sum.category)}</b> menurut KepMenLH No. 4/2001.
        ${Number.isFinite(bleachedShare) ? (ratio ? `Dari karang yang masih hidup, sekitar <b>1 dari ${ratio}</b> terbaca memutih (bleaching), dan angka sebenarnya bisa lebih tinggi.` : "Tidak ada karang hidup yang terbaca memutih (bleaching), tetapi bleaching cenderung terbaca lebih rendah dari kenyataan.") : ""}
-       ${sum.used > 1 ? `Kondisi antar foto ${sum.tMax - sum.tMin > 30 ? "cukup beragam" : "cukup seragam"}, dari ${pct(sum.tMin)} sampai ${pct(sum.tMax)}.` : ""}` : "Tidak ada titik dasar di foto yang dihitung.";
+       ${sum.used > 1 ? `Kondisi antar foto ${sum.tMax - sum.tMin > 30 ? "cukup beragam" : "cukup seragam"}, dari ${pctLive(sum.tMin)} sampai ${pctLive(sum.tMax)}.` : ""}` : "Tidak ada titik dasar di foto yang dihitung.";
   const spread = sum.rows.filter((r) => Number.isFinite(r.n.tLive)).map((r) => ({ id: r.photo.id, name: r.photo.name, value: r.n.tLive }));
   const firstCheck = lists.check[0];
   return `${topbar(2)}
@@ -783,11 +797,11 @@ function viewSummary() {
     ${s.sample ? `<div style="margin-top:12px">${alertBox("info", "Foto contoh.", `${s.photos.length === samples.photos.length ? "10 foto validasi Coralscapes (Laut Merah), 4 di antaranya ada karang yang memutih." : `${s.photos.length} foto validasi Coralscapes (Laut Merah), dibuka dari peta sebagai foto ilustrasi. Lokasinya tidak diisi karena lokasi contoh di peta fiktif.`} Titiknya diletakkan sama seperti di notebook tim; fotonya versi JPEG, jadi angkanya bisa beda tipis dari notebook.`)}</div>` : ""}
     <div class="kpis">
       <div class="card kpi-main kpi-dark"><div class="kpi-l">Tutupan karang hidup</div>
-        <div class="kpi-row"><div class="kpi-b">${pct(t)}</div><div>${badge(sum.category)}<div class="kpi-cs">kondisi menurut KepMenLH No. 4/2001</div></div></div>
+        <div class="kpi-row"><div class="kpi-b">${pctLive(t)}</div><div>${badge(sum.category)}<div class="kpi-cs">kondisi menurut KepMenLH No. 4/2001</div></div></div>
         <div class="big-sentence">${Number.isFinite(t) ? `Sekitar ${Math.round(t / 10)} dari 10 titik di dasar laut adalah karang hidup` : "Belum ada titik dasar laut yang dihitung"}</div>
         <div style="margin-top:8px">${iconArray(t, { dark: true })}</div>
         ${catScale(t, { dark: true })}${near}
-        <div class="kpi-f">Rata-rata ${sum.rows.filter((r) => Number.isFinite(r.n.tLive)).length} foto · tiap foto antara ${pct(sum.tMin)} dan ${pct(sum.tMax)}</div></div>
+        <div class="kpi-f">Rata-rata ${sum.rows.filter((r) => Number.isFinite(r.n.tLive)).length} foto · tiap foto antara ${pctLive(sum.tMin)} dan ${pctLive(sum.tMax)}</div></div>
       <div class="card"><div class="kpi-l">Karang memutih (bleaching)</div>
         <div class="big-sentence">${!Number.isFinite(bleachedShare) ? "Tidak ada karang hidup terbaca" : ratio ? `Sekitar 1 dari ${ratio} karang hidup memutih` : "Tidak terlihat karang yang memutih"}</div>
         ${waffle(bleachedShare)}
@@ -798,7 +812,7 @@ function viewSummary() {
     </div>
     ${state.ui.howread ? `<div class="howread"><div class="hr-h"><b>Cara membaca angka di atas</b><button class="btn btn-text" data-action="howread">Sembunyikan</button></div>
       <div class="hr-steps">
-        <div class="hr-s"><span class="hr-n">1</span><div><div class="hr-t">${s.points} titik di tiap foto</div><div class="hr-p">Titik yang jatuh di air, ikan, atau alat tidak dihitung.</div></div></div>
+        <div class="hr-s"><span class="hr-n">1</span><div><div class="hr-t">${Object.keys(sum.grids).length > 1 ? `Titik per foto ${pointsText(sum, s.points)}` : `${pointsText(sum, s.points)} di tiap foto`}</div><div class="hr-p">Titik yang jatuh di air, ikan, atau alat tidak dihitung.</div></div></div>
         <div class="hr-s"><span class="hr-n">2</span><div><div class="hr-t">Tiap titik diberi label</div><div class="hr-p">${marker("healthy", { size: 16, light: true })} sehat ${marker("bleached", { size: 16, light: true })} memutih ${marker("dead", { size: 16, light: true })} mati ${marker("substrate", { size: 16, light: true })} substrat</div></div></div>
         <div class="hr-s"><span class="hr-n">3</span><div><div class="hr-t">Dihitung jadi persen</div><div class="hr-p">Titik karang hidup ÷ titik di dasar laut. Angka sesi = rata-rata semua foto.</div></div></div>
       </div></div>` : `<div style="margin-top:12px"><button class="btn btn-text" data-action="howread">${icon("info", "#0A6A8C", 18)}Cara membaca angka</button></div>`}
@@ -826,7 +840,7 @@ function viewSummary() {
           <details class="more"><summary>Lihat alasannya ${icon("chevD", "#0A6A8C", 16)}</summary>${trust}</details></div>
         <div class="card"><h2 class="h3">Lokasi</h2>${(() => { const loc = sessionLocation(); return Number.isFinite(loc.lat)
           ? `${inBounds(mapGeo, loc.lat, loc.lon) ? mapFigure(mapGeo, { view: zoomView(mapGeo, loc.lat, loc.lon, 3), labels: false, extraClass: "mapbox-mini",
-              pins: [{ id: "now", lat: loc.lat, lon: loc.lon, value: sum.tLive, category: sum.category, current: true, label: `Lokasi sesi ini: ${pct(sum.tLive)} karang hidup` }] }) : ""}
+              pins: [{ id: "now", lat: loc.lat, lon: loc.lon, value: sum.tLive, category: sum.category, current: true, label: `Lokasi sesi ini: ${pctLive(sum.tLive)} karang hidup` }] }) : ""}
             <div class="big-sentence" style="font-size:16px;margin-top:10px">${formatCoord(loc.lat, loc.lon)}</div><div class="help">${loc.source}</div>
             <div class="loc-actions">${inBounds(mapGeo, loc.lat, loc.lon) ? `<button class="btn btn-secondary btn-sm" data-action="open-map">${icon("map", "#0A6A8C", 16)}Lihat di Peta</button>` : ""}
               <a class="btn btn-text btn-sm" href="${osmLink(loc.lat, loc.lon)}" target="_blank" rel="noopener">OpenStreetMap ${icon("chevR", "#0A6A8C", 16)}</a></div>`
@@ -862,7 +876,7 @@ function photoGroups(rows, mean) {
       <div class="pg-h">${badge(g.name)}<span class="pg-n">${g.rows.length} foto</span></div>
       <div class="pg-r">${CAT_RANGE[g.name]} karang hidup</div>
       ${g.name === meanCat ? `<div class="pg-m">${icon("chart", "currentColor", 14)}Rata-rata sesi ${pct(mean)}</div>` : ""}
-      <div class="pg-phs">${g.rows.map((r) => `<button class="pg-ph" data-action="open-photo" data-id="${r.photo.id}" aria-label="${esc(r.photo.name)}: ${pct(r.n.tLive)} karang hidup">${thumbImg(r.photo)}<span class="pg-v">${pct(r.n.tLive)}</span></button>`).join("") || '<span class="pg-e">Tidak ada foto</span>'}</div>
+      <div class="pg-phs">${g.rows.map((r) => `<button class="pg-ph" data-action="open-photo" data-id="${r.photo.id}" aria-label="${esc(r.photo.name)}: ${pctLive(r.n.tLive)} karang hidup">${thumbImg(r.photo)}<span class="pg-v">${pctLive(r.n.tLive)}</span></button>`).join("") || '<span class="pg-e">Tidak ada foto</span>'}</div>
     </div>`).join("");
   return `<p class="pg-lead"><b>${top.rows.length} dari ${total} foto</b> masuk kategori <b>${top.name}</b>.${mixed ? " Kondisinya beda-beda antar foto, jadi terumbu di lokasi ini mungkin tidak merata." : ""}</p>
     <div class="pg">${cols}</div>`;
@@ -891,7 +905,7 @@ function mapSites() {
 
 function sitePin(site, extra = {}) {
   return { id: site.id, lat: site.lat, lon: site.lon, value: site.last.t_live, category: site.category, demo: site.demo, current: site.current,
-    label: `${site.name}, ${site.region}: ${pct(site.last.t_live)} karang hidup, ${site.category || "tanpa kategori"}${site.demo ? " (data contoh fiktif)" : ""}`, ...extra };
+    label: `${site.name}, ${site.region}: ${pctLive(site.last.t_live)} karang hidup, ${site.category || "tanpa kategori"}${site.demo ? " (data contoh fiktif)" : ""}`, ...extra };
 }
 
 function changeText(site) {
@@ -909,16 +923,16 @@ function siteCard(site) {
     const diff = last.t_live - site.prev.t_live;
     const word = diff < 0 ? "Turun" : diff > 0 ? "Naik" : "Tetap";
     history = `<div class="sc-sec"><div class="kpi-l">Riwayat sesi di lokasi ini</div>
-      <div class="sc-rows">${site.visits.map((v) => `<div class="sc-row"><span>${esc(formatDate(v.date))}</span><b>${pct(v.t_live)}</b>${badge(kepmenlhCategory(v.t_live))}</div>`).join("")}</div>
+      <div class="sc-rows">${site.visits.map((v) => `<div class="sc-row"><span>${esc(formatDate(v.date))}</span><b>${pctLive(v.t_live)}</b>${badge(kepmenlhCategory(v.t_live))}</div>`).join("")}</div>
       <div class="help sc-note">${word}${diff ? ` ${dec(Math.abs(diff), 0)} poin` : ""} sejak ${esc(formatDate(site.prev.date))}. ${Math.abs(diff) < mae
         ? `Selisih di bawah ±${dec(mae)} poin (kesalahan rata-rata model per foto) belum tentu perubahan nyata.`
         : `Lebih besar dari kesalahan rata-rata model per foto (±${dec(mae)} poin), tetapi tetap perlu dicek dengan survei.`}</div></div>`;
   }
   return `<div class="card site-card"><div class="sc-h"><h2 class="h3">${esc(site.name)}</h2>${site.demo ? chip("Contoh fiktif", "warn", "alert") : site.current ? chip("Sesi ini", "info", "pin") : ""}</div>
     <div class="help sc-where">${icon("pin", "currentColor", 14)}<span>${esc(site.region)}${site.demo ? ` · ${formatCoord(site.lat, site.lon)}` : ""}</span></div>
-    <div class="sc-num"><span class="sc-big">${pct(last.t_live)}</span><div class="sc-cat">${badge(site.category)}<div class="help">karang hidup · ${esc(formatDate(last.date))}</div></div></div>
+    <div class="sc-num"><span class="sc-big">${pctLive(last.t_live)}</span><div class="sc-cat">${badge(site.category)}<div class="help">karang hidup · ${esc(formatDate(last.date))}</div></div></div>
     ${iconArray(last.t_live)}
-    <div class="help sc-note">${last.photos} foto · bleaching ${pct(last.p_bleached)} dari karang hidup</div>
+    <div class="help sc-note">${last.photos} foto · bleaching ${pct(last.p_bleached)} dari karang hidup. ${ESTIMATE_NOTE}</div>
     ${sitePhotos(site)}
     ${history}
     ${site.current ? `<a class="btn btn-secondary btn-sm" style="margin-top:18px" href="#/ringkasan">${icon("chart", "#0A6A8C", 16)}Buka ringkasan sesi</a>` : ""}</div>`;
@@ -949,7 +963,7 @@ function photoDialog(file, site) {
   dialog.className = "dlg-photo";
   dialog.innerHTML = `<img class="dlg-img" src="${esc(demoUrl(file))}" crossorigin="anonymous" alt="Foto ilustrasi terumbu karang dari Laut Merah">
     <div class="dlg-cap"><div class="kpi-l">Foto ilustrasi${site ? ` · ${esc(site.name)}` : ""}</div>
-      ${r ? `<p>Hasil model untuk foto ini: <b>${pct(r.t_live)} karang hidup</b> (${esc(kepmenlhCategory(r.t_live))})${r.p_bleached ? `, bleaching ${pct(r.p_bleached)} dari karang hidup` : ""}.</p>` : ""}
+      ${r ? `<p>Hasil model untuk foto ini: <b>${pctLive(r.t_live)} karang hidup</b> (${esc(kepmenlhCategory(r.t_live))})${r.p_bleached ? `, bleaching ${pct(r.p_bleached)} dari karang hidup` : ""}.</p>` : ""}
       <p class="help">Foto dari Laut Merah (Coralscapes, Apache-2.0), dipilih karena hasilnya mirip angka lokasi contoh. Bukan foto dari lokasi ini; lokasi contoh dan angkanya fiktif.</p></div>
     <div class="dlg-a"><button class="btn btn-secondary" value="close">Tutup</button>${site ? `<button class="btn btn-primary" value="analyse">${icon("scan", "#fff", 18)}Analisis lengkap</button>` : ""}</div>`;
   dialog.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => {
@@ -968,7 +982,7 @@ function viewMap() {
   const outside = now && !inBounds(mapGeo, now.lat, now.lon);
   const nowNote = outside
     ? alertBox("info", "Lokasi sesi ini di luar peta Indonesia.", `${formatCoord(loc.lat, loc.lon)} · <a href="${osmLink(loc.lat, loc.lon)}" target="_blank" rel="noopener">Lihat di OpenStreetMap</a>`)
-    : now ? alertBox("ok", "Sesi ini ada di peta.", `Pin bercincin biru: ${esc(now.name)}, ${pct(now.last.t_live)} karang hidup.`)
+    : now ? alertBox("ok", "Sesi ini ada di peta.", `Pin bercincin biru: ${esc(now.name)}, ${pctLive(now.last.t_live)} karang hidup.`)
     : sum.used ? alertBox("info", "Sesi ini belum punya lokasi.", `Isi lokasinya di <a href="#/sesi">Sesi baru</a> (GPS foto, ketik koordinat, atau pilih di peta), lalu sesi ini muncul sebagai pin.`)
     : "";
   const demoNote = state.ui.mapDemo
@@ -977,7 +991,7 @@ function viewMap() {
   const pins = sites.map((site) => sitePin(site, { selected: site.id === state.ui.mapSite, interactive: true }));
   const rows = sites.map((site) => `<tr class="clickable${site.id === state.ui.mapSite ? " sel" : ""}" data-action="map-site" data-id="${esc(site.id)}">
       <td><b>${esc(site.name)}</b> ${site.demo ? chip("Contoh", "warn") : chip("Sesi ini", "info", "pin")}<div class="help">${esc(site.region)}</div></td>
-      <td class="hide-sm">${esc(formatDate(site.last.date))}</td><td class="n">${pct(site.last.t_live)}</td><td>${badge(site.category)}</td>
+      <td class="hide-sm">${esc(formatDate(site.last.date))}</td><td class="n">${pctLive(site.last.t_live)}</td><td>${badge(site.category)}</td>
       <td class="n hide-sm">${changeText(site)}</td></tr>`).join("");
   const counts = ["Buruk", "Sedang", "Baik", "Baik sekali"].map((name) => [name, sites.filter((site) => site.category === name).length]);
   const total = sites.length;
@@ -1048,7 +1062,7 @@ function viewPhoto(arg) {
     if (label === 4 && !ui.showOther) return "";
     const ragu = p.ragu && photo.corrections[i] === undefined;
     const name = CLASS[LABEL_KEYS[label]].name;
-    return `<button class="pt${label === 4 ? " pt-other" : ""}" style="left:${(p.x / W) * 100}%;top:${(p.y / H) * 100}%" data-action="point" data-index="${i}" aria-pressed="${sel === i}"
+    return `<button id="pt-${i}" class="pt${label === 4 ? " pt-other" : ""}" style="left:${(p.x / W) * 100}%;top:${(p.y / H) * 100}%" data-action="point" data-index="${i}" aria-pressed="${sel === i}"
       aria-label="Titik ${i + 1}: ${name}${ragu ? ", ragu" : ""}${photo.corrections[i] !== undefined ? ", dikoreksi" : ""}">${marker(label, { size: 24, ragu })}</button>`;
   }).join("");
   const legend = ["healthy", "bleached", "dead", "substrate"].map((k, i) => `<span>${marker(k, { size: 18 })}${CLASS[k].name} ${n.counts[i]}</span>`).join("")
@@ -1073,9 +1087,9 @@ function viewPhoto(arg) {
       <aside class="dside">
         ${status}
         <div class="card kpi-dark"><h2 class="h3">Foto ini</h2>
-          <div class="dstat"><div><div class="kpi-l">Karang hidup</div><div class="kpi-b3">${pct(n.tLive)}</div><div class="kpi-f">${n.live} dari ${n.seabed} titik dasar</div></div>
+          <div class="dstat"><div><div class="kpi-l">Karang hidup</div><div class="kpi-b3">${pctLive(n.tLive)}</div><div class="kpi-f">${n.live} dari ${n.seabed} titik dasar</div></div>
             <div><div class="kpi-l">Bleaching</div><div class="kpi-b3">${n.live >= MIN_LIVE_FOR_P ? pct(n.pBleached) : "—"}</div><div class="kpi-f">${n.live >= MIN_LIVE_FOR_P ? `${n.counts[1]} dari ${n.live} karang hidup` : `Hanya ${n.live} titik karang hidup, minimal ${MIN_LIVE_FOR_P} untuk persentase.`}</div></div></div>
-          <div style="margin-top:12px">${badge(n.seabed ? kepmenlhCategory(n.tLive) : null)}</div></div>
+          <div style="margin-top:12px">${badge(n.seabed ? kepmenlhCategory(n.tLive) : null)}</div><div class="help" style="margin-top:8px">${ESTIMATE_NOTE}</div></div>
         ${lowConf}
         ${sel !== null ? pointCard(photo, sel, n) : `<div class="card"><div class="help">${icon("info", "#4A5E6E", 16)} Klik salah satu penanda di foto untuk melihat bagian yang diperiksa model dan seberapa yakin model di titik itu.</div></div>`}
         ${photo.excluded
@@ -1085,7 +1099,7 @@ function viewPhoto(arg) {
           : `<div class="card ex-card"><div class="kpi-l">Foto ini kurang layak?</div>
               <p class="help">Misalnya keruh, bukan dasar laut, atau banyak titik ragu. Foto bisa dikeluarkan dari rata-rata sesi, dan dimasukkan lagi kapan saja.</p>
               <button class="btn btn-secondary btn-sm" data-action="exclude" data-id="${photo.id}">${icon("x", "#0A6A8C", 16)}Kecualikan dari ringkasan</button></div>`}
-        ${photo.sample ? `<div class="help">Foto contoh: Coralscapes validation #${photo.sample.validation_index} (${esc(photo.sample.original_name)}), Apache-2.0.</div>` : ""}
+        ${photo.sample ? `<div class="help">Foto contoh: Coralscapes data validasi #${photo.sample.validation_index} (${esc(photo.sample.original_name)}), Apache-2.0.</div>` : ""}
       </aside>
     </div>
   </main>`;
@@ -1216,13 +1230,13 @@ function viewAbout() {
         <div class="nx">${icon("alert", "#7A4B00", 18, 2.6)}<span>Bleaching rata-rata terbaca <b>${Math.round(-e.cascade_bias_p_bleached)} poin lebih rendah</b> dari kenyataan.</span></div>
       </div>
       <details class="more"><summary>Detail teknis (untuk penguji) ${icon("chevD", "#0A6A8C", 16)}</summary>
-      <div class="perf"><span>Kesalahan tutupan karang hidup per foto, 60 titik</span><b>±${dec(a60.cascade_mae_t_live)} poin (95% CI ${ci(a60.cascade_mae_t_live_ci)})</b></div>
-      <div class="perf"><span>Kesalahan tutupan karang hidup per foto, 30 titik</span><b>±${dec(a30.cascade_mae_t_live)} poin (95% CI ${ci(a30.cascade_mae_t_live_ci)})</b></div>
+      <div class="perf"><span>Kesalahan tutupan karang hidup per foto, 60 titik</span><b>±${dec(a60.cascade_mae_t_live)} poin (interval 95% ${ci(a60.cascade_mae_t_live_ci)})</b></div>
+      <div class="perf"><span>Kesalahan tutupan karang hidup per foto, 30 titik</span><b>±${dec(a30.cascade_mae_t_live)} poin (interval 95% ${ci(a30.cascade_mae_t_live_ci)})</b></div>
       <div class="perf"><span>Kategori KepMenLH sama dengan label ahli, 60 titik</span><b>${pct(a60.cascade_category_agreement * 100, 1)}</b></div>
       <div class="perf"><span>Kategori yang salah, meleset hanya satu tingkat</span><b>${e.category_wrong_one_band} dari ${e.category_wrong_photos} foto</b></div>
       <div class="perf"><span>Kesalahan bleaching per foto, 60 titik</span><b>±${dec(a60.cascade_mae_p_bleached)} poin, rata-rata ${dec(-e.cascade_bias_p_bleached)} poin terlalu rendah</b></div>
-      <div class="perf"><span>Dibanding model langsung 5 kelas, 60 titik</span><b>tutupan ${dec(-a60.difference_t_live)} poin lebih akurat (CI ${dec(-a60.difference_t_live_ci[1])}–${dec(-a60.difference_t_live_ci[0])})</b></div>
-      <div class="help" style="margin-top:10px">Dari notebook 10 (E4) dan 13, interval 95% dari bootstrap per foto. Di 30 titik, cascade ${dec(-a30.difference_t_live)} poin lebih akurat, tetapi intervalnya (${dec(-a30.difference_t_live_ci[1])} sampai ${dec(-a30.difference_t_live_ci[0])}) masih mencakup 0, jadi belum pasti; kategorinya tetap lebih sering benar. Hasil Tahap 1 (mIoU) dan Tahap 2 (Macro-F1) di data uji menyusul.</div></details></div>
+      <div class="perf"><span>Dibanding model langsung 5 kelas, 60 titik</span><b>tutupan ${dec(-a60.difference_t_live)} poin lebih akurat (interval 95% ${dec(-a60.difference_t_live_ci[1])}–${dec(-a60.difference_t_live_ci[0])})</b></div>
+      <div class="help" style="margin-top:10px">Dari notebook 10 (E4) dan 13, interval 95% dari bootstrap per foto. Di 30 titik, model dua tahap ${dec(-a30.difference_t_live)} poin lebih akurat, tetapi intervalnya (${dec(-a30.difference_t_live_ci[1])} sampai ${dec(-a30.difference_t_live_ci[0])}) masih mencakup 0, jadi belum pasti; kategorinya tetap lebih sering benar. Hasil Tahap 1 (mIoU) dan Tahap 2 (Macro-F1) di data uji menyusul.</div></details></div>
     <div class="card" style="margin-top:20px"><h2 class="h3">Foto seperti apa yang aman?</h2>
       <p class="help" style="font-size:15px;margin-top:4px">Foto kiriman WhatsApp dan foto setengah resolusi masih aman. Foto yang sangat biru, gelap, atau buram membuat hasil jauh meleset; yang paling parah foto sangat biru.</p>
       <div class="help" style="margin:10px 0 10px">Kesalahan tutupan karang hidup di 166 foto validasi yang diberi efek buatan (garis hitam = foto jernih, ${dec(rob.clean)} poin). Oranye = lebih buruk secara nyata. Ini simulasi, bukan foto perairan Indonesia.</div>${robRows}</div>
@@ -1287,11 +1301,20 @@ async function loadPreviousCsv(file) {
       file: file.name, name: summaryRow[col("nama_sesi")] || "", date: summaryRow[col("tanggal")] || "",
       tLive: number(summaryRow[col("tutupan_hidup_pct")]), pBleached: number(summaryRow[col("bleaching_pct")]),
       category: summaryRow[col("kategori")] || null, photos: counted.length, points: summaryRow[col("titik_per_foto")] || "",
+      lat: number(summaryRow[col("lat")]), lon: number(summaryRow[col("lon")]),
     };
   } catch {
     state.compare = { error: `${file.name} bukan file “CSV per foto” dari ReefScan-ID. Pakai file yang namanya berakhiran _per_foto.csv.` };
   }
   refresh();
+}
+
+// Placeholder for the group to decide: sessions further apart than this are treated as different sites
+const SAME_SITE_KM = 1;
+function distanceKm(lat1, lon1, lat2, lon2) {
+  const rad = Math.PI / 180;
+  const a = Math.sin(((lat2 - lat1) * rad) / 2) ** 2 + Math.cos(lat1 * rad) * Math.cos(lat2 * rad) * Math.sin(((lon2 - lon1) * rad) / 2) ** 2;
+  return 2 * 6371 * Math.asin(Math.sqrt(a));
 }
 
 function compareCard(sum) {
@@ -1300,23 +1323,32 @@ function compareCard(sum) {
   if (!prev) return `<div class="card"><h2 class="h3">Bandingkan dengan sesi lama</h2><p class="help" style="margin-top:6px">Punya hasil dari lokasi yang sama sebelumnya? Unggah file “CSV per foto” dari sesi itu untuk melihat perubahannya.</p>${input}</div>`;
   if (prev.error) return `<div class="card"><h2 class="h3">Bandingkan dengan sesi lama</h2><div style="margin-top:8px">${alertBox("err", "File tidak bisa dibaca.", esc(prev.error))}</div>${input}</div>`;
   const mae = state.session.points === 60 ? analysis.e4_test.points_60.cascade_mae_t_live : analysis.e4_test.points_30.cascade_mae_t_live;
-  const row = (label, before, now) => {
+  const row = (label, before, now, fmt = pct) => {
     const delta = now - before;
     const ok = Number.isFinite(delta);
     const arrow = !ok ? "" : Math.abs(delta) < 0.5 ? "→" : delta > 0 ? "↑" : "↓";
-    return `<div class="cmp-row"><span>${label}</span><span class="num">${pct(before)}</span><span class="num"><b>${pct(now)}</b></span>
+    return `<div class="cmp-row"><span>${label}</span><span class="num">${fmt(before)}</span><span class="num"><b>${fmt(now)}</b></span>
       <span class="num cmp-d">${ok ? `${arrow} ${dec(Math.abs(delta))} poin` : "—"}</span></div>`;
   };
   const dT = sum.tLive - prev.tLive;
   const verdict = !Number.isFinite(dT) ? "" : Math.abs(dT) < mae
     ? `Tutupan karang hidup berubah ${dec(Math.abs(dT))} poin, masih di dalam kesalahan model (±${dec(mae)} poin per foto). Belum bisa disebut berubah.`
     : `Tutupan karang hidup ${dT > 0 ? "naik" : "turun"} ${dec(Math.abs(dT))} poin, lebih besar dari kesalahan model (±${dec(mae)} poin per foto). Perlu dicek di lapangan.`;
+  const here = sessionLocation();
+  const km = Number.isFinite(prev.lat) && Number.isFinite(prev.lon) && Number.isFinite(here.lat) && Number.isFinite(here.lon)
+    ? distanceKm(prev.lat, prev.lon, here.lat, here.lon) : NaN;
+  const place = !Number.isFinite(km)
+    ? alertBox("info", "Lokasi tidak bisa dicek.", "Salah satu sesi tidak punya koordinat. Pastikan keduanya dari lokasi yang sama.")
+    : km > SAME_SITE_KM
+      ? alertBox("warn", `Lokasinya berbeda, sekitar ${dec(km, km < 10 ? 1 : 0)} km.`, "Perbandingan hanya bermakna untuk lokasi yang sama.")
+      : "";
   return `<div class="card"><h2 class="h3">Bandingkan dengan sesi lama</h2>
     <div class="help" style="margin-top:4px">${esc(prev.name || prev.file)} · ${esc(formatDate(prev.date))} · ${prev.photos} foto</div>
+    ${place ? `<div style="margin-top:10px">${place}</div>` : ""}
     <div class="cmp-row cmp-h"><span></span><span>Dulu</span><span>Sekarang</span><span>Selisih</span></div>
-    ${row("Karang hidup", prev.tLive, sum.tLive)}${row("Memutih", prev.pBleached, sum.pBleached)}
+    ${row("Karang hidup", prev.tLive, sum.tLive, pctLive)}${row("Memutih", prev.pBleached, sum.pBleached)}
     <div class="cmp-row"><span>Kategori</span><span>${badge(prev.category)}</span><span>${badge(sum.category)}</span><span></span></div>
-    <p class="help" style="margin-top:10px">${verdict}${String(prev.points) !== String(state.session.points) && prev.points ? ` Sesi lama memakai ${prev.points} titik per foto.` : ""}</p>
+    <p class="help" style="margin-top:10px">${verdict}${String(prev.points) !== String(state.session.points) && prev.points ? (prev.points === "campuran" ? " Sesi lama memakai jumlah titik yang tidak sama per foto." : ` Sesi lama memakai ${prev.points} titik per foto.`) : ""}</p>
     <button class="btn btn-text" data-action="compare-clear">Hapus perbandingan</button></div>`;
 }
 
@@ -1330,9 +1362,9 @@ function storyText(sum) {
   if (!Number.isFinite(t)) return "Tidak ada titik dasar laut di foto yang dihitung.";
   const p = sum.pBleached;
   const ratio = Number.isFinite(p) && p > 0 ? Math.max(1, Math.round(100 / p)) : null;
-  return `Sekitar ${Math.round(t / 10)} dari 10 titik di dasar laut berupa karang hidup (${pct(t)}), kategori ${esc(sum.category)} menurut KepMenLH No. 4/2001. `
+  return `Sekitar ${Math.round(t / 10)} dari 10 titik di dasar laut berupa karang hidup (${pctLive(t)}), kategori ${esc(sum.category)} menurut KepMenLH No. 4/2001. `
     + (Number.isFinite(p) ? (ratio ? `Sekitar 1 dari ${ratio} karang hidup terbaca memutih, dan angka sebenarnya bisa lebih tinggi. ` : "Tidak terlihat karang yang memutih, tetapi bleaching cenderung terbaca lebih sedikit dari kenyataan. ") : "")
-    + (sum.used > 1 ? `Kondisi antar foto ${sum.tMax - sum.tMin > 30 ? "cukup beragam" : "cukup seragam"} (${pct(sum.tMin)}–${pct(sum.tMax)}).` : "");
+    + (sum.used > 1 ? `Kondisi antar foto ${sum.tMax - sum.tMin > 30 ? "cukup beragam" : "cukup seragam"} (${pctLive(sum.tMin)}–${pctLive(sum.tMax)}).` : "");
 }
 
 const REPORT_ROWS = 12;
@@ -1350,7 +1382,7 @@ function viewReport() {
   const rows = shown.map((p) => {
     if (p.status !== "done") return `<tr><td>${esc(p.name)}</td><td class="n">—</td><td class="n">—</td><td class="n">—</td><td>${note(p)}</td></tr>`;
     const n = photoNumbers(p);
-    return `<tr><td>${esc(p.name)}</td><td class="n">${pct(n.tLive)}</td><td class="n">${n.live >= MIN_LIVE_FOR_P ? pct(n.pBleached) : "—"}</td><td class="n">${n.seabed}</td><td>${note(p, n)}</td></tr>`;
+    return `<tr><td>${esc(p.name)}</td><td class="n">${pctLive(n.tLive)}</td><td class="n">${n.live >= MIN_LIVE_FOR_P ? pct(n.pBleached) : "—"}</td><td class="n">${n.seabed}</td><td>${note(p, n)}</td></tr>`;
   }).join("");
   const spread = sum.rows.filter((r) => Number.isFinite(r.n.tLive)).map((r) => ({ id: r.photo.id, name: r.photo.name, value: r.n.tLive }));
   const mae = s.points === 60 ? analysis.e4_test.points_60.cascade_mae_t_live : analysis.e4_test.points_30.cascade_mae_t_live;
@@ -1365,9 +1397,9 @@ function viewReport() {
       <div class="r-head-r">Laporan sesi selam<br><span>Dibuat ${esc(formatDate(localDate()))} · ReefScan-ID v0.2</span></div></header>
     <div class="r-line"></div>
     <h1 class="r-title">${esc(s.name || "Sesi tanpa nama")}</h1>
-    <div class="r-meta">${esc(formatDate(s.date))} · ${Number.isFinite(loc.lat) ? formatCoord(loc.lat, loc.lon) : "lokasi tidak diisi"} · ${sum.used} foto dihitung${sum.skipped + sum.failed ? ` (${sum.skipped + sum.failed} dilewati)` : ""}${sum.excluded ? `, ${sum.excluded} dikecualikan` : ""} · ${num(sum.pooled.seabed)} titik dasar dari ${num(sum.points)} titik (${s.points} per foto)</div>
+    <div class="r-meta">${esc(formatDate(s.date))} · ${Number.isFinite(loc.lat) ? formatCoord(loc.lat, loc.lon) : "lokasi tidak diisi"} · ${sum.used} foto dihitung${sum.skipped + sum.failed ? ` (${sum.skipped + sum.failed} dilewati)` : ""}${sum.excluded ? `, ${sum.excluded} dikecualikan` : ""} · ${num(sum.pooled.seabed)} titik dasar dari ${num(sum.points)} titik (${Object.keys(sum.grids).length > 1 ? pointsText(sum, s.points) : `${pointsText(sum, s.points).replace(" titik", "")} per foto`})</div>
     <div class="r-kpis">
-      <div class="r-k r-kp"><div class="r-kl">Tutupan karang hidup</div><div class="r-kv">${pct(t)} ${badge(sum.category)}</div>${catScale(t)}</div>
+      <div class="r-k r-kp"><div class="r-kl">Tutupan karang hidup</div><div class="r-kv">${pctLive(t)} ${badge(sum.category)}</div>${catScale(t)}</div>
       <div class="r-k"><div class="r-kl">Karang memutih (bleaching)</div><div class="r-kv">${pct(sum.pBleached)}</div><div class="r-ks">dari karang hidup (${num(sum.counts[1])} dari ${num(live)} titik). Bisa lebih tinggi dari ini.</div></div>
       <div class="r-k"><div class="r-kl">Keyakinan hasil</div><div class="r-kv r-kv-s">${trustLevel(sum)}</div><div class="r-ks">${sum.used} foto · ${sum.lowConf.length} foto keyakinan rendah · ${pct(raguShare * 100)} titik ragu</div></div>
     </div>
@@ -1379,7 +1411,7 @@ function viewReport() {
     <h2 class="r-s">Hasil per foto${all.length > shown.length ? ` (${shown.length} dari ${all.length}, lengkap di CSV)` : ""}</h2>
     <table class="r-table"><thead><tr><th>Foto</th><th class="n">Karang hidup<br>(% titik dasar)</th><th class="n">Bleaching<br>(% karang hidup)</th><th class="n">Titik dasar</th><th>Catatan</th></tr></thead><tbody>${rows}</tbody></table>
     <div class="r-two">
-      <div><h2 class="r-s">Metode singkat</h2><p class="r-p">${s.points} titik grid di setiap foto, seperti metode transek foto (UPT). Tahap 1 (SegFormer-B0) memisahkan karang, substrat, dan objek lain; Tahap 2 (EfficientNet-B0) memberi label sehat, bleaching, atau mati pada titik karang. Angka sesi adalah rata-rata semua foto. Di 392 foto uji, angka karang hidup per foto rata-rata meleset ±${dec(mae)} poin.</p></div>
+      <div><h2 class="r-s">Metode singkat</h2><p class="r-p">Titik grid di setiap foto (${pointsText(sum, s.points)}), seperti metode transek foto (UPT). Tahap 1 (SegFormer-B0) memisahkan karang, substrat, dan objek lain; Tahap 2 (EfficientNet-B0) memberi label sehat, bleaching, atau mati pada titik karang. Angka sesi adalah rata-rata semua foto. Di 392 foto uji, angka karang hidup per foto rata-rata meleset ±${dec(mae)} poin.</p></div>
       <div><h2 class="r-s">Batasan</h2><p class="r-p">Model belajar dari foto Laut Merah dan Hawaii, belum dari perairan Indonesia. Foto penyelam diambil miring, tidak setara frame UPT. Bleaching cenderung terbaca lebih sedikit, dan karang mati sering terbaca substrat. Foto gelap, sangat biru, atau buram membuat hasil kurang tepat.</p></div>
     </div>
     <footer class="r-foot">Estimasi kasar, bukan pengganti survei resmi. Data latih: Coralscapes (Apache-2.0), NOAA PIFSC ESD Coral Bleaching (Public Domain). Model: Tahap 1 SegFormer-B0${m ? ` (${m.stage1.sha256.slice(0, 8)})` : ""}, Tahap 2 EfficientNet-B0${m ? ` (${m.stage2.sha256.slice(0, 8)})` : ""}. Dihitung di perangkat pengguna; foto tidak dikirim ke server.</footer>
@@ -1432,7 +1464,7 @@ function csvPhotos() {
       plat, plon, p.result.size.width, p.result.size.height, p.result.seed, version]);
   });
   const sum = summary();
-  rows.push([s.name, s.date, lat, lon, "RATA-RATA SESI", "ringkasan", `rata_rata_${sum.used}_foto`, s.points, sum.pooled.seabed, ...sum.counts,
+  rows.push([s.name, s.date, lat, lon, "RATA-RATA SESI", "ringkasan", `rata_rata_${sum.used}_foto`, Object.keys(sum.grids).length > 1 ? "campuran" : (Object.keys(sum.grids)[0] ?? s.points), sum.pooled.seabed, ...sum.counts,
     round(sum.tLive, 1), round(sum.pBleached, 1), sum.category || "", sum.ragu, sum.corrected, "", "", "", "", "", version]);
   download(`reefscan_${fileStem()}_per_foto.csv`, csv(rows));
 }
@@ -1449,7 +1481,7 @@ function csvPoints() {
       const label = p.corrections[i] ?? pt.label;
       rows.push([s.name, p.name, i + 1, Math.round(pt.x * scale), Math.round(pt.y * scale), round(pt.x / p.result.working.width, 4), round(pt.y / p.result.working.height, 4),
         stage1Names[pt.stage1], LABEL_ID[pt.label], LABEL_ID[label], p.corrections[i] !== undefined ? 1 : 0, label !== 4 && !p.excluded && p.status === "done" ? 1 : 0,
-        pt.ragu ? 1 : 0, round(pt.score, 3)]);
+        pt.ragu && p.corrections[i] === undefined ? 1 : 0, round(pt.score, 3)]);
     });
   });
   download(`reefscan_${fileStem()}_per_titik.csv`, csv(rows));

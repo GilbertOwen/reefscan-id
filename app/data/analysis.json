@@ -16,6 +16,7 @@
   },
   "e4_test": {
     "photos": 392,
+    "photo_set_note": "MAE, agreement and their intervals come from notebook 13's paired bootstrap: only photos where the ground truth, the cascade and the direct model all have the value. Some differ slightly from docs/handoff.md, which counts each method on its own photos (notebook 10). Example: cascade MAE P_bleached at 60 points is 4.50 on 289 photos here and 4.378 on 297 photos in the handoff.",
     "points_30": {
       "cascade_mae_t_live": 6.43, "cascade_mae_t_live_ci": [5.64, 7.24],
       "direct_mae_t_live": 7.15,
