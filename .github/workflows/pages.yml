@@ -1,0 +1,52 @@
+# Publishes the static app in app/ to GitHub Pages on every push to main.
+# npm ci copies the three onnxruntime-web files into app/vendor/ (scripts/copy-vendor.mjs);
+# the models and demo photos are loaded in the browser from the Hugging Face commit pinned in app/models/models.json.
+name: Deploy the app to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+    paths: ["app/**", ".github/workflows/pages.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Install onnxruntime-web and copy its browser files
+        working-directory: app
+        run: npm ci
+      - name: Collect the files the page serves
+        run: |
+          mkdir _site
+          rsync -a app/ _site/ \
+            --exclude node_modules --exclude test --exclude scripts \
+            --exclude package.json --exclude package-lock.json --exclude .gitignore --exclude README.md
+          ls -la _site _site/vendor
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
